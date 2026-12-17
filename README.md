@@ -1,10 +1,18 @@
 # Kişisel Dijital Zaman Analizi
 
+> **Sürüm durumu — feedback taslağı:** Bu sürüm hocanın yorum verebilmesi için hazırlanmıştır; son teslim değildir. Aşağıdaki ekran görüntüleri kendi kişisel kullanım verilerimi içerir.
+
 Bu yerel MVP; GitHub etkinliği, uygulama bazında ekran süresi, ders takvimi ve hava durumunu aynı UTC zaman çizgisinde birleştirir. Grafana veriyi toplamaz; PostgreSQL’den okur ve gösterir. İlk açılışta yalnızca açıkça etiketlenmiş sentetik demo verisi görünür.
 
 ## Grup
 
 Deniz Karasakal · Tunahan Taçkın — MIS 233 final projesi. Panelin başlığında "Developed by Deniz Karasakal & Tunahan Taçkın" yazar.
+
+## Feedback beklediğimiz noktalar
+
+- Haftalık ritim görünümü ve saatlik ısı haritası veriyi anlaşılır biçimde anlatıyor mu?
+- Veri kaynakları, gizlilik sınırları ve sentetik demo ile kişisel verinin farkı yeterince açık mı?
+- Kurulum ve deneme adımları projeyi incelemek için yeterli mi; nerede ek açıklama gerekiyor?
 
 ## Talep ettiğimiz bonuslar
 
@@ -20,15 +28,17 @@ Deniz Karasakal · Tunahan Taçkın — MIS 233 final projesi. Panelin başlığ
 | **Good code & Test** | **+3 / +1** | `tests/`, `plugin/tests/`, `datasource/tests/`, `scripts/secret_scan.py` | Katı TypeScript tip kontrolü (`tsc --noEmit`), idempotent adaptörler, otomatik secret taraması ve Python + Node.js üzerinde 100'ün üzerinde birim testi (`make test`). |
 | **GitHub, Dokümantasyon & YouTube** | **+1 / +1 / +1** | `README.md`, `docs/` | Public GitHub deposu (`https://github.com/applejackdotcom/digital-time-grafana`), kapsamlı mimari/gizlilik dokümantasyonu ve 1–2 dakikalık YouTube demo videosu. |
 
-Yöntemin ayrıntısı: [`docs/ai-method.md`](docs/ai-method.md). Plugin'in ekranlarda adımızla çalıştığı görüntüler:
+Yöntemin ayrıntısı: [`docs/ai-method.md`](docs/ai-method.md).
 
-![Duygu blokları ve 3B hafta, panelde "Developed by Deniz Karasakal & Tunahan Taçkın"](docs/screenshots/studio-mood-3d-week.jpg)
+## Güncel ekran görüntüleri
 
-![AI özeti: modelin uydurduğu 42 sayısı doğrulanmadı diye işaretleniyor; altta ısı haritası](docs/screenshots/ai-invented-number-flagged-and-heatmap.jpg)
+İlk görüntü haftalık ritim özetini, ikincisi uyku ölçütüyle saatlik ısı haritasını gösterir. İkisinde de kişisel kullanım verilerim vardır; sentetik demo verisi değildir.
 
-![AI özeti: 6/6 sayı veriyle doğrulandı](docs/screenshots/ai-weekly-summary.jpg)
+![Kişisel kullanım verileriyle haftalık ritim özeti ve 3B saatlik görünüm](docs/screenshots/weekly-rhythm-overview.png)
 
-Demo videosu: henüz kaydedilmedi. Teslimden önce 1–2 dakikalık ekran kaydı Moodle'a yüklenecek; YouTube bağlantısı istenirse buraya eklenecek.
+![Kişisel kullanım verileriyle Europe/Istanbul saat diliminde haftalık uyku ısı haritası](docs/screenshots/sleep-heatmap.png)
+
+Demo videosu bu feedback turunda henüz eklenmedi. Final teslimden önce 1–2 dakikalık ekran kaydı Moodle'a yüklenecek; YouTube bağlantısı istenirse buraya eklenecek.
 
 ## İlk kurulum
 
