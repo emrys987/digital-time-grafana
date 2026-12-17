@@ -8,12 +8,6 @@ Bu yerel MVP; GitHub etkinliği, uygulama bazında ekran süresi, ders takvimi v
 
 Deniz Karasakal · Tunahan Taçkın — MIS 233 final projesi. Panelin başlığında "Developed by Deniz Karasakal & Tunahan Taçkın" yazar.
 
-## Feedback beklediğimiz noktalar
-
-- Haftalık ritim görünümü ve saatlik ısı haritası veriyi anlaşılır biçimde anlatıyor mu?
-- Veri kaynakları, gizlilik sınırları ve sentetik demo ile kişisel verinin farkı yeterince açık mı?
-- Kurulum ve deneme adımları projeyi incelemek için yeterli mi; nerede ek açıklama gerekiyor?
-
 ## Talep ettiğimiz bonuslar
 
 | Bonus Kategorisi | Puan | Nerede | Nasıl denenir / Açıklama |
@@ -37,8 +31,6 @@ Yöntemin ayrıntısı: [`docs/ai-method.md`](docs/ai-method.md).
 ![Kişisel kullanım verileriyle haftalık ritim özeti ve 3B saatlik görünüm](docs/screenshots/weekly-rhythm-overview.png)
 
 ![Kişisel kullanım verileriyle Europe/Istanbul saat diliminde haftalık uyku ısı haritası](docs/screenshots/sleep-heatmap.png)
-
-Demo videosu bu feedback turunda henüz eklenmedi. Final teslimden önce 1–2 dakikalık ekran kaydı Moodle'a yüklenecek; YouTube bağlantısı istenirse buraya eklenecek.
 
 ## İlk kurulum
 
