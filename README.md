@@ -1,6 +1,6 @@
 # Kişisel Dijital Zaman Analizi
 
-> **Sürüm durumu — feedback taslağı:** Bu sürüm hocanın yorum verebilmesi için hazırlanmıştır; son teslim değildir. Aşağıdaki ekran görüntüleri kendi kişisel kullanım verilerimi içerir.
+
 
 Bu yerel MVP; GitHub etkinliği, uygulama bazında ekran süresi, ders takvimi ve hava durumunu aynı UTC zaman çizgisinde birleştirir. Grafana veriyi toplamaz; PostgreSQL’den okur ve gösterir. İlk açılışta yalnızca açıkça etiketlenmiş sentetik demo verisi görünür.
 
