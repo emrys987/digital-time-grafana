@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "datasource",
+  "name": "Digital Time Mood",
+  "id": "digital-time-mood-datasource",
+  "metrics": true,
+  "info": {
+    "keywords": ["datasource", "mood", "personal analytics"],
+    "description": "Reads 1-5 mood entries from the local mood service; unknown days stay empty, never zero.",
+    "author": { "name": "Deniz Karasakal & Tuna Taçkın" },
+    "logos": { "small": "img/logo.svg", "large": "img/logo.svg" },
+    "links": [],
+    "screenshots": [],
+    "version": "0.1.0",
+    "updated": "2026-12-15"
+  },
+  "dependencies": { "grafanaDependency": ">=12.0.0", "plugins": [] }
+}

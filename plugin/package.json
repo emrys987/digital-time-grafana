@@ -1,6 +1,6 @@
 {
   "name": "digital-time-panel",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-node-resolve": "16.0.1",
     "@types/react": "19.2.18",
     "rollup": "^4.50.0",

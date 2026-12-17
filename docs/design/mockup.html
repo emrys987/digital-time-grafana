@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kişisel Dijital Zaman: tasarım taslağı</title>
+<style>
+  @font-face{font-family:"HN Cond";src:local("HelveticaNeue-CondensedBold"),local("Helvetica Neue Condensed Bold");}
+  :root{--hn:"Helvetica Neue",Helvetica,Arial,sans-serif;--hn-cond:"HN Cond","Helvetica Neue",Helvetica,Arial,sans-serif}
+  :root{
+    /* greydients: nuevo.tokyo Japanese UI colours */
+    --shiro-nezu:#DCDDDD; --shira-ume:#E5E4E6; --usuku-mo:#D4DCDA;
+    --sabi-nezu:#47585C; --minato:#80989B; --yanagi:#C8D5BB; --nezuogusa:#4D80E6;
+    --paper:#F1F0EC; --ink:#1E2324; --ink-2:#5E6A6C;
+    --neon:#E3F23A; --neon-deep:#CBDB1C; --plum:#E8A9CF; --dusk:#6E4F78; --lilac:#C9A3E6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--hn);font-weight:400;font-variant-numeric:tabular-nums}
+  .mono{font-family:var(--hn-cond);font-weight:700;font-size:11px;letter-spacing:.06em;color:var(--ink-2);text-transform:uppercase}
+  .wrap{max-width:1280px;margin:0 auto;padding:36px 40px 60px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #cfcfca;padding-bottom:14px;margin-bottom:28px}
+  h1{font-weight:500;font-size:40px;line-height:1.02;margin:0;letter-spacing:-.02em}
+  h1 em{font-style:italic;font-weight:200}
+  h2{font-weight:400;font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+  .note{font-size:12px;color:var(--ink-2)}
+  section{margin-top:34px}
+
+  /* bento */
+  .bento{display:grid;grid-template-columns:1.25fr 1fr 1.1fr .9fr;grid-template-rows:200px 150px;gap:0}
+  .tile{padding:18px 20px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+  .big{font-size:clamp(40px,6vw,76px);line-height:.9;letter-spacing:-.045em;font-weight:200}
+  .big small{font-size:28px;letter-spacing:0}
+  .t1{background:var(--yanagi);grid-row:span 2}
+  .t2{background:var(--sabi-nezu);color:#EEF1F0}
+  .t2 .mono{color:#B9C6C7}
+  .t3{background:linear-gradient(180deg,var(--shira-ume) 0%,var(--plum) 55%,var(--dusk) 140%)}
+  .t4{background:var(--nezuogusa);color:#fff}
+  .t4 .mono{color:#D8E3FA}
+  .t5{background:var(--usuku-mo);grid-column:span 2}
+  .t6{background:linear-gradient(180deg,#F4F4F2,var(--minato));}
+  .t1 .big{font-size:clamp(56px,9vw,120px)}
+  .spark{height:46px;width:100%}
+  .arrow{position:absolute;top:16px;right:18px;font-size:20px}
+
+  /* gradient bars (WeTransfer) */
+  .bars{display:grid;grid-template-columns:minmax(110px,190px) 64px 1fr;row-gap:10px;align-items:center;margin-top:18px}
+  .bars .lab{font-size:clamp(18px,2.2vw,28px);font-weight:300;letter-spacing:-.02em}
+  .bars .pct{font-size:22px;font-weight:300;text-align:right;padding-right:14px}
+  .bars .pct sup{font-size:11px}
+  .bar{height:46px;position:relative}
+  .bar span{position:absolute;inset:0 auto 0 0;border-radius:2px;
+    background:linear-gradient(90deg,rgba(227,242,58,.3) 0%,var(--neon) 18%,var(--neon-deep) 62%,rgba(227,242,58,.6) 82%,rgba(227,242,58,0) 100%);
+    filter:blur(.4px)}
+  .bar span::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 3px,rgba(255,255,255,.07) 3px 4px)}
+  .bar{overflow:visible}
+  .bar i{position:absolute;left:calc(var(--w) + 14px);top:50%;transform:translateY(-50%);font-style:normal;font-size:13px;color:var(--ink-2);white-space:nowrap}
+
+  /* day timeline with callouts */
+  .tl{position:relative;margin-top:22px}
+  .row{display:grid;grid-template-columns:56px 1fr;align-items:center;height:44px}
+  .track{position:relative;height:30px;background:repeating-linear-gradient(90deg,#e4e3de 0 1px,transparent 1px calc(100%/24));border-radius:16px}
+  .seg{position:absolute;top:0;height:30px;border-radius:16px;border:1px solid rgba(30,35,36,.18)}
+  .code{background:linear-gradient(90deg,#9DB8F2,var(--nezuogusa))}
+  .music{background:linear-gradient(90deg,#F7C9E2,var(--plum) 35%,#fff 55%,var(--dusk))}
+  .class{background:repeating-linear-gradient(135deg,var(--yanagi) 0 6px,#B7C7A6 6px 12px)}
+  .sleep{background:linear-gradient(90deg,var(--minato),var(--sabi-nezu))}
+  .social{background:linear-gradient(90deg,#F7FBC9,var(--neon))}
+  .call{position:absolute;bottom:34px;transform:translateX(-50%);font-family:var(--hn);font-weight:500;font-size:11px;background:#fff;border:1.2px solid var(--ink);border-radius:8px;padding:2px 7px;white-space:nowrap}
+  .call::after{content:"";position:absolute;left:50%;top:100%;width:1.2px;height:12px;background:var(--ink)}
+  .hours{display:grid;grid-template-columns:56px repeat(24,1fr);margin-top:4px}
+  .legend{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap}
+  .legend span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
+  .legend b{width:22px;height:10px;border-radius:6px;display:inline-block;border:1px solid rgba(30,35,36,.18)}
+
+  /* semester gantt */
+  .gantt{position:relative;margin-top:18px;border-top:1px solid #cfcfca;height:360px}
+  .gantt .m{position:absolute;top:0;bottom:0;border-left:1px solid #dcdbd6}
+  .gantt .m span{position:absolute;top:6px;left:6px}
+  .gb{position:absolute;height:26px;mix-blend-mode:multiply}
+  .gb + .gl{position:absolute;font-size:12px}
+  .two{display:grid;grid-template-columns:1.4fr 1fr;gap:28px}
+  .insight{background:#fff;border:1px solid #d8d7d2;padding:20px 22px}
+  .insight p{font-size:18px;line-height:1.45;margin:8px 0 14px;font-weight:300}
+  .chip{display:inline-block;font-family:var(--hn);font-weight:500;font-size:11px;padding:3px 8px;border-radius:20px;background:var(--usuku-mo);color:var(--sabi-nezu);margin-right:6px}
+  @media (max-width:1100px){
+    .two{grid-template-columns:1fr}
+    .bento{grid-template-columns:1fr 1fr;grid-template-rows:auto}
+    .bento .tile{min-height:150px}
+    .t1{grid-row:span 2}.t5{grid-column:auto}.t6{grid-column:span 2}
+    .wrap{padding:24px 20px 40px}
+  }
+  footer{margin-top:40px;display:flex;justify-content:space-between;border-top:1px solid #cfcfca;padding-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <div class="mono">Kişisel dijital zaman · son 7 gün · Europe/Istanbul</div>
+    <h1>Günün <em>nereye</em> gitti?</h1>
+  </div>
+  <div class="mono" style="text-align:right">Örnek veri (sentetik)<br>Developed by ⟨isim⟩</div>
+</header>
+
+<!-- 1. bento: hero numbers -->
+<div class="bento">
+  <div class="tile t1">
+    <div class="mono">Günlük ekran süresi · ortalama</div>
+    <div>
+      <div class="big">5.8<small> sa</small></div>
+      <div class="note" style="margin-top:10px">4 haftalık ortalamanın <b>%12 altında</b></div>
+    </div>
+    <svg class="spark" viewBox="0 0 200 46" preserveAspectRatio="none"><path d="M0 30 L28 22 L56 26 L84 14 L112 20 L140 9 L168 18 L200 24" fill="none" stroke="#47585C" stroke-width="2"/><path d="M0 28 H200" stroke="#47585C" stroke-dasharray="6 4" stroke-width="1" opacity=".5"/></svg>
+  </div>
+  <div class="tile t2">
+    <div class="mono">Odak blokları ≥ 25 dk</div>
+    <div class="big">31<small>%</small></div>
+    <div class="note" style="color:#B9C6C7">ekran süresinin kesintisiz kısmı</div>
+  </div>
+  <div class="tile t3">
+    <div class="mono">Uyku ortası (Mac)</div>
+    <div class="big" style="color:#2E2233">03:16</div>
+    <div class="note" style="color:#3B2B40">hafta içi ↔ sonu farkı 1 sa 40 dk</div>
+  </div>
+  <div class="tile t4">
+    <div class="mono">GitHub · bu hafta</div>
+    <div class="big">84</div>
+    <span class="arrow">↗</span>
+  </div>
+  <div class="tile t5">
+    <div class="mono">Ders arası boşluk</div>
+    <div style="display:flex;align-items:baseline;gap:18px">
+      <div class="big">4<small> sa</small></div>
+      <div class="note">en çok Safari ve Code · 0 GitHub katkısı</div>
+    </div>
+  </div>
+  <div class="tile t6">
+    <div class="mono">Ruh hali · 7 gün</div>
+    <div class="big">3.6<small>/5</small></div>
+  </div>
+</div>
+
+<!-- 2. gradient bars -->
+<section class="two">
+  <div>
+    <h2>Zaman en çok nereye</h2>
+    <div class="note">Kategori payı, toplam ekran süresinin yüzdesi</div>
+    <div class="bars">
+      <div class="lab">Geliştirme</div><div class="pct">34<sup>%</sup></div><div class="bar" style="--w:68%"><span style="width:68%"></span><i>Code, Terminal, GitHub</i></div>
+      <div class="lab">Tarayıcı</div><div class="pct">22<sup>%</sup></div><div class="bar" style="--w:44%"><span style="width:44%"></span><i>Safari, araştırma</i></div>
+      <div class="lab">İletişim</div><div class="pct">15<sup>%</sup></div><div class="bar" style="--w:30%"><span style="width:30%"></span><i>WhatsApp</i></div>
+      <div class="lab">Sosyal</div><div class="pct">12<sup>%</sup></div><div class="bar" style="--w:24%"><span style="width:24%"></span><i>Instagram</i></div>
+      <div class="lab">AI araçları</div><div class="pct">9<sup>%</sup></div><div class="bar" style="--w:18%"><span style="width:18%"></span><i>Claude, ChatGPT</i></div>
+    </div>
+  </div>
+  <div class="insight">
+    <div class="mono">İçgörü · istatistik önce</div>
+    <p>Yağmurlu günlerde ekran süren ortalama <b>7.3 sa</b>, kuru günlerde <b>6.2 sa</b> (+17%). Bu bir ilişki; nedenini göstermez.</p>
+    <span class="chip">n = 22 gün</span><span class="chip">p = 0.09</span><span class="chip">olası örüntü</span>
+    <p style="font-size:14px;margin-top:16px;color:var(--ink-2)">Deney önerisi: önümüzdeki iki yağmurlu günde bir saati planlı bir işe ayır, sonra karşılaştır.</p>
+    <div class="mono">Claude · 3/3 sayı veriyle doğrulandı</div>
+  </div>
+</section>
+
+<!-- 3. day timeline -->
+<section>
+  <h2>Bir hafta, saat saat</h2>
+  <div class="note">Her şerit bir oturum. Etiketler en uzun ya da en dikkat çeken oturumları gösterir.</div>
+  <svg id="iso" viewBox="0 0 900 560" style="width:100%;height:auto;display:block;margin-top:10px"></svg>
+  <div class="legend">
+    <span><b class="code"></b>Kod</span><span><b class="music"></b>Müzik (Spotify)</span><span><b class="class"></b>Ders</span><span><b class="social"></b>Sosyal</span><span><b class="sleep"></b>Mac uykuda</span>
+  </div>
+</section>
+
+<!-- 4. semester gantt -->
+<section>
+  <h2>Dönem çizelgesi</h2>
+  <div class="note">Dersler, sınav haftaları ve tatil; üst üste binen dönemler koyulaşır.</div>
+  <div class="gantt" id="gantt"></div>
+</section>
+
+<footer>
+  <span class="mono">Tasarım taslağı · gerçek panel değil · veriler sentetik</span>
+  <span class="mono">Developed by ⟨isim⟩ · MIS 233 · Boğaziçi University</span>
+</footer>
+</div>
+
+<script>
+const days=[
+ ['Pzt',[['sleep',0.5,8.2],['class',14,15.9],['code',19.6,22.8,'19:36–22:48'],['music',20,21.5]]],
+ ['Sal',[['sleep',1.7,9],['class',10,11.9],['social',12.2,13],['code',21,23.7]]],
+ ['Çar',[['sleep',3.27,10.1,'03:16–10:06'],['class',10,11.9],['class',13,15.9],['music',16.2,17.4]]],
+ ['Per',[['sleep',1,8.6],['class',13,13.9],['code',15,18.5],['code',19.05,19.07,'19:03–19:04'],['code',20,23.9]]],
+ ['Cum',[['sleep',0.05,1.75,'0:03–1:45'],['class',11,11.9],['social',16,17.2],['music',22,23.5]]],
+ ['Cmt',[['sleep',2.5,11],['music',13,15.2],['social',18,20]]],
+ ['Paz',[['sleep',2,10.5],['code',15,17.5],['music',17.5,19]]],
+];
+
+const KIND={
+ code:['#C9D8F7','#7FA7EE','#4D80E6'], music:['#F7C9E2','#E8A9CF','#FFFFFF','#6E4F78'],
+ class:['#E4ECDA','#C8D5BB','#A9BC97'], social:['#F7FBC9','#E3F23A','#C2D118'], sleep:['#A9BBBD','#80989B','#47585C']};
+const svg=document.getElementById('iso'), NS='http://www.w3.org/2000/svg';
+const s=21, C=0.866, ox=340, oy=70, TH=1.25, GAP=2.35, DEPTH=11;
+const P=(x,y)=>[ox+(x-y)*C*s, oy+(x+y)*0.5*s];
+function capsule(a,b,y,h){
+  const r=h/2, pts=[];
+  for(let t=0;t<=16;t++){const an=-Math.PI/2-Math.PI*t/16; pts.push([a+r+r*Math.cos(an), y+r+r*Math.sin(an)]);}
+  for(let t=0;t<=16;t++){const an=Math.PI/2-Math.PI*t/16; pts.push([b-r+r*Math.cos(an), y+r+r*Math.sin(an)]);}
+  return pts.map(q=>P(q[0],q[1]));
+}
+const d=(pts,dy=0)=>'M'+pts.map(q=>q[0].toFixed(1)+','+(q[1]+dy).toFixed(1)).join('L')+'Z';
+function el(tag,attrs,parent=svg){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e;}
+const defs=el('defs',{});
+el('feGaussianBlur',{stdDeviation:'2.2'},el('filter',{id:'soft',x:'-5%',y:'-20%',width:'110%',height:'140%'},defs));
+let gid=0;
+function grad(stops,a,b){const id='g'+(gid++);const [x1,y1]=a,[x2,y2]=b;
+  const g=el('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1,y1,x2,y2},defs);
+  stops.forEach((c,i)=>el('stop',{offset:(i/(stops.length-1)),'stop-color':c},g));return 'url(#'+id+')';}
+const labels=[];
+days.forEach(([dname,segs],i)=>{
+  const y=i*GAP, track=capsule(-0.3,24.3,y,TH);
+  el('path',{d:d(track,DEPTH),fill:'#E6E5E0',stroke:'#1E2324','stroke-width':1.1});
+  el('path',{d:d(track),fill:'#FBFBF9',stroke:'#1E2324','stroke-width':1.1});
+  for(let h=6;h<24;h+=6){const [x1,y1]=P(h,y+0.15),[x2,y2]=P(h,y+TH-0.15);el('line',{x1,y1,x2,y2,stroke:'#D5D4CF'});}
+  const [lx,ly]=P(-0.9,y+TH/2); const t=el('text',{x:lx,y:ly+4,'text-anchor':'end',class:'mono','font-size':12,fill:'#5E6A6C'});t.textContent=dname;
+  for(const [k,a,b,label] of segs){
+    const bb=Math.max(b,a+0.45), cap=capsule(a,bb,y+0.08,TH-0.16), mid=y+TH/2, cols=KIND[k];
+    el('path',{d:d(cap,DEPTH-3),fill:cols[cols.length-1],opacity:.85});
+    const f=grad(cols,P(a,mid),P(bb,mid));
+    const clip=el('clipPath',{id:'c'+gid},defs); el('path',{d:d(cap)},clip);
+    const gg=el('g',{'clip-path':'url(#c'+gid+')'});
+    el('path',{d:d(cap),fill:f,filter:'url(#soft)'},gg);
+    el('path',{d:d(cap),fill:'none',stroke:'rgba(30,35,36,.25)','stroke-width':1});
+    if(label) labels.push([P((a+bb)/2,y),label]);
+  }
+});
+for(let h=0;h<=24;h+=6){const [x,y]=P(h,6*GAP+TH);const t=el('text',{x:x-6,y:y+DEPTH+22,class:'mono','font-size':11,fill:'#5E6A6C'});t.textContent=String(h).padStart(2,'0')+':00';}
+for(const [[x,y],txt] of labels){
+  const top=y-52, w=txt.length*7.4+18;
+  el('line',{x1:x,y1:y,x2:x,y2:top+24,stroke:'#1E2324','stroke-width':1.3});
+  el('rect',{x:x-w/2,y:top,width:w,height:24,rx:8,fill:'#fff',stroke:'#1E2324','stroke-width':1.3});
+  const t=el('text',{x,y:top+16,'text-anchor':'middle','font-family':'Helvetica Neue, Helvetica, Arial, sans-serif','font-weight':500,'font-size':12,fill:'#1E2324'});t.textContent=txt;
+}
+
+const g=document.getElementById('gantt');
+const months=['EYL','EKİ','KAS','ARA','OCA'];
+months.forEach((m,i)=>{const d=document.createElement('div');d.className='m';d.style.left=(i/4.4*100)+'%';d.innerHTML=`<span class="mono">${m}${i===0?'<br>2026':''}</span>`;g.appendChild(d);});
+const bars=[
+ ['MIS 233',0.0,3.6,44,'#7FA7EE'],['AD 213',0.0,3.6,96,'#C8D5BB'],['FILM 429',0.15,3.6,148,'#E8A9CF'],
+ ['Ara sınavlar',1.45,2.05,200,'#E3F23A'],['Final projesi',2.2,3.45,252,'#47585C'],['Finaller',3.55,4.2,200,'#E3F23A'],['Tatil',3.6,4.05,304,'#80989B']];
+for(const [n,a,b,top,c] of bars){
+  const e=document.createElement('div');e.className='gb';e.style.cssText=`left:${a/4.4*100}%;width:${(b-a)/4.4*100}%;top:${top}px;background:${c};opacity:.85`;g.appendChild(e);
+  const l=document.createElement('div');l.className='gl';l.style.cssText=`left:${a/4.4*100}%;top:${top+28}px`;l.textContent=n;g.appendChild(l);
+}
+</script>
+</body>
+</html>

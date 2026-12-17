@@ -1,0 +1,9 @@
+apiVersion: 1
+datasources:
+  - name: Digital Time Mood
+    uid: digital-time-mood
+    type: digital-time-mood-datasource
+    access: direct
+    editable: false
+    jsonData:
+      moodUrl: http://127.0.0.1:8091

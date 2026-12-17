@@ -1,22 +1,29 @@
-.PHONY: install-plugin build-plugin typecheck-plugin up down status test scan migrate import-calendar sync-github openrouter-meta weather-history spotify-auth sync-spotify import-spotify-history import-mac-power-log daily-refresh install-daily-refresh uninstall-daily-refresh
+.PHONY: mood-writer install-plugin build-plugin typecheck-plugin up down status test scan migrate import-calendar sync-github openrouter-meta weather-history spotify-auth sync-spotify import-spotify-history import-mac-power-log daily-refresh install-daily-refresh uninstall-daily-refresh
 
 START_DATE ?= 2025-01-01
 END_DATE ?= $(shell date +%F)
 
 install-plugin:
 	cd plugin && npm install
+	cd datasource && npm install
 
 build-plugin:
 	cd plugin && npm run build
+	cd datasource && npm run build
 
 typecheck-plugin:
 	cd plugin && npm run typecheck
+	cd datasource && npm run typecheck
 
 up: build-plugin
 	docker compose up -d
 
 down:
 	docker compose down
+
+mood-writer:
+	@test -n "$(MOOD_WRITER_PASSWORD)" || (echo 'Set MOOD_WRITER_PASSWORD (same value as in .env).' && exit 2)
+	@printf '%s\n' "SELECT 'CREATE ROLE mood_writer LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mood_writer') \\gexec" "ALTER ROLE mood_writer PASSWORD :'pw';" "GRANT SELECT, INSERT ON mood_entries TO mood_writer;" | docker compose exec -T db psql -U digital_time -d digital_time -v ON_ERROR_STOP=1 -v pw="$(MOOD_WRITER_PASSWORD)"
 
 status:
 	docker compose ps

@@ -1,5 +1,5 @@
 import { PanelPlugin } from '@grafana/data';
-import { TimeMapPanel, type TimeMapOptions } from './TimeMapPanel';
+import { DEFAULT_DEVELOPER, TimeMapPanel, type TimeMapOptions } from './TimeMapPanel';
 
 export const plugin = new PanelPlugin<TimeMapOptions>(TimeMapPanel).setPanelOptions((builder) =>
   builder
@@ -11,14 +11,15 @@ export const plugin = new PanelPlugin<TimeMapOptions>(TimeMapPanel).setPanelOpti
     .addTextInput({
       path: 'developerName',
       name: 'Developer name',
-      defaultValue: 'Student',
+      defaultValue: DEFAULT_DEVELOPER,
     })
     .addSelect({
       path: 'viewMode',
       name: 'Display mode',
-      defaultValue: 'table',
+      defaultValue: 'studio',
       settings: {
         options: [
+          { label: 'Studio (blocks + 3D week)', value: 'studio' },
           { label: 'Hourly table', value: 'table' },
           { label: 'Weekly heatmap', value: 'heatmap' },
         ],
@@ -39,6 +40,18 @@ export const plugin = new PanelPlugin<TimeMapOptions>(TimeMapPanel).setPanelOpti
           { label: 'Mac sleep minutes', value: 'mac_sleep_seconds' },
         ],
       },
+    })
+    .addBooleanSwitch({
+      path: 'showMood',
+      name: 'Show mood buttons (studio)',
+      description: 'Flat neon 1–5 blocks. Clicks go to the local mood service, because Grafana only reads the database.',
+      defaultValue: true,
+    })
+    .addTextInput({
+      path: 'moodApiUrl',
+      name: 'Mood service URL',
+      defaultValue: 'http://127.0.0.1:8091',
+      showIf: (options) => options.showMood !== false,
     })
     .addBooleanSwitch({
       path: 'showWeather',

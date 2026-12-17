@@ -9,14 +9,76 @@
   "links": [],
   "panels": [
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
+      "description": "Blok kartlar ve haftanın 3D oturum şeridi. Boş kart veri yok demektir; Mac uykusu gerçek uykuyu kanıtlamaz; hava karşılaştırması nedensellik değildir.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 42,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 9,
+      "options": {
+        "title": "Dijital gün",
+        "developerName": "Deniz Karasakal & Tuna Taçkın",
+        "showWeather": true,
+        "rowsToShow": 168,
+        "viewMode": "studio",
+        "defaultMetric": "mac_sleep_seconds",
+        "showMood": true,
+        "moodApiUrl": "http://127.0.0.1:8091"
+      },
+      "pluginVersion": "13.3.2",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
+          "format": "time_series",
+          "rawSql": "SELECT bucket_utc AS time, github_events, github_commits, ai_tokens, screen_seconds, class_seconds, spotify_play_count, spotify_listened_seconds, mac_sleep_seconds, temperature_c, precipitation_mm FROM hourly_activity WHERE dataset_kind = ${dataset_kind:sqlstring} AND $__timeFilter(bucket_utc) ORDER BY bucket_utc",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
+          "format": "table",
+          "rawSql": "SELECT logged_at_utc AS time, score AS mood_score FROM mood_entries WHERE dataset_kind = ${dataset_kind:sqlstring} AND $__timeFilter(logged_at_utc) ORDER BY logged_at_utc",
+          "refId": "B"
+        }
+      ],
+      "title": "Dijital gün · bloklar",
+      "type": "digital-time-panel"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "Son 7 İstanbul takvim gününü saatlik ısı haritası olarak gösterir. Seçiciden GitHub, AI token, ekran, ders, Spotify veya Mac uyku ölçütünü seç. Boş hücre veri yok; 0 bilinen kapsamda etkinlik yok anlamına gelir. Mac uyanıklığı çalışma göstergesi değildir.",
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 17,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
       "id": 1,
       "options": {
         "title": "Saatlik zaman dağılımı",
-        "developerName": "Student",
+        "developerName": "Deniz Karasakal & Tuna Taçkın",
         "showWeather": true,
         "rowsToShow": 168,
         "viewMode": "heatmap",
@@ -25,7 +87,10 @@
       "pluginVersion": "13.3.2",
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "time_series",
           "rawSql": "SELECT bucket_utc AS time, github_events, github_commits, ai_tokens, screen_seconds, class_seconds, spotify_play_count, spotify_listened_seconds, mac_sleep_seconds, temperature_c, precipitation_mm FROM hourly_activity WHERE dataset_kind = ${dataset_kind:sqlstring} AND $__timeFilter(bucket_utc) ORDER BY bucket_utc",
           "refId": "A"
@@ -35,21 +100,42 @@
       "type": "digital-time-panel"
     },
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "GitHub Events API etkinlik zamanını gösterir. Push timestamp'i push etkinliğinin zamanıdır; commit yazılma zamanıyla aynı olmak zorunda değildir.",
       "fieldConfig": {
-        "defaults": { "unit": "short", "min": 0 },
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 59
+      },
       "id": 2,
       "options": {
-        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "time_series",
           "rawSql": "SELECT $__timeGroupAlias(occurred_at_utc, '1h'), event_type, COUNT(*)::integer AS activity_count FROM activity_events WHERE dataset_kind = ${dataset_kind:sqlstring} AND source = 'github' AND $__timeFilter(occurred_at_utc) GROUP BY 1, event_type ORDER BY 1",
           "refId": "A"
@@ -59,23 +145,55 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "Token ve maliyet alanları ayrı tutulur. Sağlayıcının vermediği token değerleri NULL kalır.",
       "fieldConfig": {
-        "defaults": { "unit": "short", "min": 0 },
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
         "overrides": [
-          { "matcher": { "id": "byName", "options": "cost_usd" }, "properties": [{ "id": "unit", "value": "currencyUSD" }] }
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cost_usd"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          }
         ]
       },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 59
+      },
       "id": 3,
       "options": {
-        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "time_series",
           "rawSql": "SELECT date_trunc('day', occurred_at_utc AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul' AS time, provider, CASE WHEN COUNT(*) FILTER (WHERE total_tokens IS NULL) = 0 THEN SUM(total_tokens) END AS total_tokens, CASE WHEN COUNT(*) FILTER (WHERE cost_amount IS NULL) = 0 THEN SUM(cost_amount) END AS cost_usd FROM activity_events WHERE dataset_kind = ${dataset_kind:sqlstring} AND source = 'ai_usage' AND $__timeFilter(occurred_at_utc) GROUP BY 1, provider ORDER BY 1",
           "refId": "A"
@@ -85,13 +203,24 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "Uygulama kategorileri kullanıcı tarafından düzenlenebilir. Ekran süresi tek başına verimlilik ölçüsü değildir.",
       "fieldConfig": {
-        "defaults": { "unit": "h", "min": 0 },
+        "defaults": {
+          "unit": "h",
+          "min": 0
+        },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 67
+      },
       "id": 4,
       "options": {
         "orientation": "horizontal",
@@ -99,11 +228,16 @@
         "groupWidth": 0.7,
         "barWidth": 0.85,
         "stacking": "none",
-        "legend": { "showLegend": false }
+        "legend": {
+          "showLegend": false
+        }
       },
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "table",
           "rawSql": "SELECT COALESCE(c.display_name, 'Uncategorized') || ' · ' || e.application_name AS app, CASE WHEN COUNT(*) FILTER (WHERE e.duration_seconds IS NULL) = 0 THEN SUM(e.duration_seconds) / 3600.0 END AS hours FROM activity_events e LEFT JOIN app_categories c ON c.category_id = e.app_category WHERE e.dataset_kind = ${dataset_kind:sqlstring} AND e.source = 'screen_time' AND $__timeFilter(e.occurred_at_utc) GROUP BY 1 ORDER BY hours DESC NULLS LAST",
           "refId": "A"
@@ -113,19 +247,35 @@
       "type": "barchart"
     },
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "Ders zamanları takvimdeki aralıklardır. Ders dışı saatler otomatik olarak boş zaman sayılmaz.",
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 67
+      },
       "id": 5,
       "options": {
         "showHeader": true,
         "cellHeight": "sm",
-        "footer": { "show": false }
+        "footer": {
+          "show": false
+        }
       },
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "table",
           "rawSql": "SELECT course_label AS ders, occurred_at_utc AS start_utc, end_utc, source_timezone FROM activity_events WHERE dataset_kind = ${dataset_kind:sqlstring} AND source = 'calendar_ics' AND $__timeFilter(occurred_at_utc) ORDER BY occurred_at_utc",
           "refId": "A"
@@ -135,24 +285,66 @@
       "type": "table"
     },
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "Geçmiş saatler reanalysis modeli; gelecek saatler forecast olarak işaretlenir. Hava ve kullanım ilişkileri korelasyon düzeyindedir.",
       "fieldConfig": {
-        "defaults": { "unit": "celsius" },
+        "defaults": {
+          "unit": "celsius"
+        },
         "overrides": [
-          { "matcher": { "id": "byName", "options": "precipitation_mm" }, "properties": [{ "id": "unit", "value": "lengthmm" }] },
-          { "matcher": { "id": "byName", "options": "precipitation_probability" }, "properties": [{ "id": "unit", "value": "percent" }] }
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "precipitation_mm"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "lengthmm"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "precipitation_probability"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
         ]
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 26 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 75
+      },
       "id": 6,
       "options": {
-        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "time_series",
           "rawSql": "SELECT $__timeGroupAlias(occurred_at_utc, '1h'), location_label, AVG(temperature_c) AS temperature_c, AVG(precipitation_mm) AS precipitation_mm, AVG(precipitation_probability) AS precipitation_probability, data_kind FROM activity_events WHERE dataset_kind = ${dataset_kind:sqlstring} AND source = 'weather' AND $__timeFilter(occurred_at_utc) GROUP BY 1, location_label, data_kind ORDER BY 1",
           "refId": "A"
@@ -162,15 +354,35 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "Kapsama aralığı dışındaki saatler bilinmiyor. Kaynak durumu sıfır etkinlik anlamına gelmez.",
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 26 },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 75
+      },
       "id": 7,
-      "options": { "showHeader": true, "cellHeight": "sm", "footer": { "show": false } },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "table",
           "rawSql": "SELECT source, coverage_key, status, attempted_at_utc, last_success_at_utc, coverage_start_utc, coverage_end_utc, detail FROM source_status WHERE dataset_kind = ${dataset_kind:sqlstring} ORDER BY source, coverage_key",
           "refId": "A"
@@ -180,13 +392,24 @@
       "type": "table"
     },
     {
-      "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "digital-time-postgres"
+      },
       "description": "Spotify dışa aktarımı veya yakın dinlenenler API'sinden gelen parça sayılarıdır; tek parça birden fazla MusicBrainz tür etiketiyle sayılabilir. Tür etiketleri topluluk verisidir; bilinmeyen türler ayrı gösterilir.",
       "fieldConfig": {
-        "defaults": { "unit": "short", "min": 0 },
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 34 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 83
+      },
       "id": 8,
       "options": {
         "orientation": "horizontal",
@@ -194,11 +417,16 @@
         "groupWidth": 0.7,
         "barWidth": 0.85,
         "stacking": "none",
-        "legend": { "showLegend": false }
+        "legend": {
+          "showLegend": false
+        }
       },
       "targets": [
         {
-          "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+          "datasource": {
+            "type": "postgres",
+            "uid": "digital-time-postgres"
+          },
           "format": "table",
           "rawSql": "SELECT COALESCE(g.genre_name, 'Bilinmiyor') AS genre, COUNT(DISTINCT p.source_record_id)::integer AS plays FROM music_plays p LEFT JOIN music_artist_genres g ON g.dataset_kind = p.dataset_kind AND g.artist_key = p.artist_key WHERE p.dataset_kind = ${dataset_kind:sqlstring} AND $__timeFilter(p.played_at_utc) GROUP BY 1 ORDER BY plays DESC, genre",
           "refId": "A"
@@ -210,12 +438,22 @@
   ],
   "refresh": "5m",
   "schemaVersion": 40,
-  "tags": ["personal-analytics", "synthetic-demo"],
+  "tags": [
+    "personal-analytics",
+    "synthetic-demo"
+  ],
   "templating": {
     "list": [
       {
-        "current": { "selected": true, "text": "personal", "value": "personal" },
-        "datasource": { "type": "postgres", "uid": "digital-time-postgres" },
+        "current": {
+          "selected": true,
+          "text": "personal",
+          "value": "personal"
+        },
+        "datasource": {
+          "type": "postgres",
+          "uid": "digital-time-postgres"
+        },
         "definition": "SELECT dataset_kind AS __text, dataset_kind AS __value FROM source_status ORDER BY CASE WHEN dataset_kind = 'personal' THEN 0 ELSE 1 END",
         "hide": 0,
         "includeAll": false,
@@ -232,7 +470,10 @@
       }
     ]
   },
-  "time": { "from": "now-6d/d", "to": "now" },
+  "time": {
+    "from": "now-6d/d",
+    "to": "now"
+  },
   "timepicker": {},
   "timezone": "Europe/Istanbul",
   "title": "Kişisel Dijital Zaman Analizi",

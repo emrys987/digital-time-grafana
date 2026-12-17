@@ -18,8 +18,16 @@
 
 - **Günlük yenileme macOS LaunchAgent ile zamanlanır.** Kullanıcının isteğiyle `make install-daily-refresh` her gün saat 07:00 yerel saate kurar; `make uninstall-daily-refresh` geri alır. Script yalnız kaynak verilerini upsert eder; Mac güç durumu logunu ham dosyaya yazmaz.
 
+## 2026-12-13
+
+- **Panel geliştirici adı düzeltildi.** Varsayılan “Student” yerine “Deniz Karasakal & Tuna Taçkın”; dashboard ve `plugin.json` yazarı da güncellendi.
+- **Studio görünümü eklendi (`viewMode: studio`).** Blok kartlar (ortalama süre, Mac uyku ortası, GitHub, Spotify, AI token), haftanın izometrik oturum şeridi, kaynak bazında süre payları ve hava–etkinlik karşılaştırması. Kart verisi olmayan kaynakta “veri yok” yazar, sıfır göstermez. Hava karşılaştırması iki tarafta da en az 6 bilinen saat ister ve nedensellik iddia etmez. AI oturumları kod saatleriyle örtüştüğü için 3D şeritte çizilmez; toplamı kendi kartındadır. Yazı tipi Helvetica Neue kesimleridir (Mac dışında Helvetica/Arial'a düşer).
+- **Isı haritası studio stiline geçti.** Kağıt zemin, kare hücreler, kare ölçüt düğmeleri. Renk tüm ölçütlerde aynı geçiş: az neon sarı, orta yeşil, çok mavi; 0 açık gri, veri yok çerçeveli boş kutudur.
+
 ## Açık varsayımlar
 
 - Grafana ve Postgres Docker image’ları internet erişimi olan ilk kurulumda çekilecek.
 - Grafana/Postgres container, secret değerlerini host `.env` dosyasından alacak.
-- `Student` plugin görünüm adı istenen yazım değilse panel seçeneğiyle değiştirilecek.
+- Mood logging: the studio view has 1–5 buttons (Daylio scale: Süper, İyi, İdare, Kötü, Berbat). Blocks run from grey (1) to pink (5), and day means blend between the steps. The score and word are always written on the block, so the colour is never the only cue. Days without an entry are a dashed empty box, never 0.
+- Grafana keeps its read-only `grafana_reader` role. Clicks go to a small local service (`mood-api`, `python -m collector serve-mood`, 127.0.0.1:8091). It accepts only `POST /mood` with JSON from the Grafana origin and writes through a `mood_writer` role that can only SELECT/INSERT `mood_entries`. Existing databases: `make migrate`, then `make mood-writer MOOD_WRITER_PASSWORD=...`.
+- 2026-12-16: AI özeti Anthropic SDK yerine doğrudan `fetch` kullanıyor (panel paketi 1,9 MB'dan 82 KB'a indi, doğrulanamayan beta parametreleri kaldırıldı). Yanıt doğrulaması sahte bir Messages API sunucusuyla Grafana'da denendi: iyi yanıt 6/6, uydurulmuş "42" sayısı "doğrulanmayan: 42" diye işaretlendi. Gerçek API anahtarıyla uçtan uca deneme yapılmadı.

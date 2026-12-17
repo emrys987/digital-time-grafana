@@ -2,6 +2,29 @@
 
 Bu yerel MVP; GitHub etkinliği, AI kullanım metrikleri, uygulama bazında ekran süresi, ders takvimi ve hava durumunu aynı UTC zaman çizgisinde birleştirir. Grafana veriyi toplamaz; PostgreSQL’den okur ve gösterir. İlk açılışta yalnızca açıkça etiketlenmiş sentetik demo verisi görünür.
 
+## Grup
+
+Deniz Karasakal · Tuna Taçkın — MIS 233 final projesi. Panelin başlığında "Developed by Deniz Karasakal & Tuna Taçkın" yazar.
+
+## Talep ettiğimiz bonuslar
+
+| Bonus | Nerede | Nasıl denenir |
+|---|---|---|
+| AI (1–10) + VBB | `plugin/src/insights.ts`, `plugin/src/AiSummary.tsx` | Studio görünümünde "Haftalık özet" kutusu. İstatistikleri (duygu ile uyku/GitHub/müzik/ekran arasındaki Pearson r ve permütasyon p değeri, uyku ortası, yağışlı ve kuru saatler) panel kendisi hesaplar. Claude (`claude-opus-5-5`) yalnızca bu olgu metinlerini sözcüğe döker (tarayıcıdan doğrudan Messages API, SDK yok). Yanıttaki her sayı olgularla karşılaştırılır ve "n/n sayı veriyle doğrulandı" diye gösterilir. API anahtarı yalnızca tarayıcının localStorage'ında durur. Anahtar yoksa çevrimdışı özet çalışır. |
+| WebSocket (+5) | `collector/mood_api.py` (`/mood/stream`), `plugin/src/useLiveMood.ts` | Duygu servisi her yeni kaydı WebSocket ile yayınlar. Panel sayfa yenilenmeden günceller ve "● canlı" yazar. Yalnızca izinli Grafana origin'i bağlanabilir. Standart kütüphane ile yazıldı (RFC 6455). |
+| Data source (+5) | `datasource/` (`digital-time-mood-datasource`) | Duygu servisinin `/mood/entries` ucunu okur. Sorgu parametreleri: veri seti (kişisel/sentetik) ve gösterim (her kayıt / günlük ortalama, boş gün = bilinmiyor). Servis kapalıysa "Duygu servisine ulaşılamadı… make up" gibi anlaşılır bir hata verir. "Save & test" sağlık kontrolü yapar. |
+| Dokümantasyon (+1) | Bu README, `docs/decision-log.md` | Kurulum, bonus tablosu, grup üyeleri. |
+
+Yöntemin ayrıntısı: [`docs/ai-method.md`](docs/ai-method.md). Plugin'in ekranlarda adımızla çalıştığı görüntüler:
+
+![Duygu blokları ve 3B hafta, panelde "Developed by Deniz Karasakal & Tuna Taçkın"](docs/screenshots/studio-mood-3d-week.jpg)
+
+![AI özeti: modelin uydurduğu 42 sayısı doğrulanmadı diye işaretleniyor; altta ısı haritası](docs/screenshots/ai-invented-number-flagged-and-heatmap.jpg)
+
+![AI özeti: 6/6 sayı veriyle doğrulandı](docs/screenshots/ai-weekly-summary.jpg)
+
+Demo videosu: teslimde Moodle'a yüklenecek (YouTube bağlantısı eklenecek).
+
 ## İlk kurulum
 
 Gerekenler: Docker Desktop, Node.js 22 veya üstü, npm 10 veya üstü. Docker daemon çalışır durumda olmalı.

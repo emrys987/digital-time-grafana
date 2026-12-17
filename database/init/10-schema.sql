@@ -137,6 +137,16 @@ CREATE TABLE IF NOT EXISTS location_periods (
     CHECK (ends_at_utc IS NULL OR starts_at_utc < ends_at_utc)
 );
 
+CREATE TABLE IF NOT EXISTS mood_entries (
+    dataset_kind text NOT NULL CHECK (dataset_kind IN ('personal', 'synthetic')),
+    entry_id uuid NOT NULL,
+    logged_at_utc timestamptz NOT NULL DEFAULT now(),
+    score smallint NOT NULL CHECK (score BETWEEN 1 AND 5),
+    PRIMARY KEY (dataset_kind, entry_id)
+);
+
+CREATE INDEX IF NOT EXISTS mood_entries_time_idx ON mood_entries (dataset_kind, logged_at_utc);
+
 CREATE OR REPLACE VIEW hourly_activity AS
 WITH activity_raw AS (
     SELECT
@@ -322,3 +332,11 @@ INSERT INTO source_status (dataset_kind, source, status, detail) VALUES
 ON CONFLICT (dataset_kind, source, coverage_key) DO NOTHING;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO grafana_reader;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mood_writer') THEN
+        GRANT SELECT, INSERT ON mood_entries TO mood_writer;
+    END IF;
+END
+$$;

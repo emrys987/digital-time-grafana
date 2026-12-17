@@ -502,6 +502,13 @@ def _daily_refresh(_: argparse.Namespace) -> int:
     return 0
 
 
+def _serve_mood(args: argparse.Namespace) -> int:
+    from collector.mood_api import serve
+
+    serve(args.host, args.port)
+    return 0
+
+
 def _add_date_range(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--start-date", required=True, help="Inclusive local date, YYYY-MM-DD")
     parser.add_argument("--end-date", required=True, help="Inclusive local date, YYYY-MM-DD")
@@ -566,6 +573,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     daily = subparsers.add_parser("daily-refresh", help="Refresh configured sources without inferring missing activity")
     daily.set_defaults(run=_daily_refresh)
+
+    mood = subparsers.add_parser("serve-mood", help="Serve the local 1-5 mood endpoint used by the panel buttons")
+    mood.add_argument("--host", default="127.0.0.1")
+    mood.add_argument("--port", type=int, default=8091)
+    mood.set_defaults(run=_serve_mood)
     return parser
 
 
