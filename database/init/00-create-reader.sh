@@ -15,3 +15,11 @@ if [ -n "${MOOD_WRITER_PASSWORD:-}" ]; then
 CREATE ROLE mood_writer LOGIN PASSWORD '${escaped_mood}';
 SQL
 fi
+
+# Optional: the local ingestion API writes only allow-listed rows to activity_events and source_status.
+if [ -n "${INGEST_WRITER_PASSWORD:-}" ]; then
+    escaped_ingest=$(printf '%s' "$INGEST_WRITER_PASSWORD" | sed "s/'/''/g")
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
+CREATE ROLE ingest_writer LOGIN PASSWORD '${escaped_ingest}';
+SQL
+fi

@@ -4,8 +4,9 @@ import threading
 import unittest
 from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 
-from collector.mood_api import allowed_origins, make_handler, mood_entry
+from collector.mood_api import allowed_origins, make_handler, mood_entry, read_app_summary, rhythm_slots
 
 
 ORIGIN = "http://localhost:3000"
@@ -31,6 +32,77 @@ class MoodEntryTests(unittest.TestCase):
     def test_origin_list_defaults_to_local_grafana(self):
         self.assertIn(ORIGIN, allowed_origins(None))
         self.assertEqual(allowed_origins("http://a:1/, http://b:2"), frozenset({"http://a:1", "http://b:2"}))
+
+
+class RhythmSlotTests(unittest.TestCase):
+    def test_builds_168_istanbul_hour_slots_and_preserves_null_vs_zero(self):
+        now = datetime(2026, 12, 17, 9, 30, tzinfo=timezone.utc)
+        # Dec 11 at 00:00 Istanbul is Dec 10 at 21:00 UTC.
+        rows = [
+            (datetime(2026, 12, 10, 21, tzinfo=timezone.utc), 0, 0, 0.0, 0.0, 0.0, 0.0, None, None),
+            (datetime(2026, 12, 11, 7, tzinfo=timezone.utc), 2, 3, None, 1200.0, None, None, 16.5, 3),
+        ]
+
+        slots = rhythm_slots(rows, now)
+
+        self.assertEqual(len(slots), 168)
+        self.assertEqual((slots[0]["local_date"], slots[0]["local_hour"]), ("2026-12-11", 0))
+        self.assertEqual(slots[0]["bucket_utc"], "2026-12-10T21:00:00+00:00")
+        self.assertEqual(slots[0]["github_events"], 0)
+        self.assertEqual(slots[0]["screen_seconds"], 0.0)
+        self.assertIsNone(slots[0]["weather_code"])
+        self.assertIsNone(slots[1]["github_events"])
+        # Dec 11 at 10:00 Istanbul is Dec 11 at 07:00 UTC.
+        self.assertEqual(slots[10]["spotify_play_count"], 3)
+        self.assertIsNone(slots[10]["spotify_listened_seconds"])
+        self.assertEqual(slots[10]["temperature_c"], 16.5)
+        self.assertEqual(slots[10]["weather_code"], 3)
+
+    def test_rejects_naive_now(self):
+        with self.assertRaises(ValueError):
+            rhythm_slots([], datetime(2026, 12, 17, 9, 30))
+
+
+class AppSummaryRhythmTests(unittest.TestCase):
+    def test_summary_queries_hourly_view_and_returns_complete_grid(self):
+        class Result:
+            def __init__(self, rows=(), one=None):
+                self.rows = rows
+                self.one = one
+
+            def fetchall(self):
+                return self.rows
+
+            def fetchone(self):
+                return self.one
+
+        class Connection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, sql, params=()):
+                normalized = " ".join(sql.split())
+                if "FROM hourly_activity" in normalized and "SELECT bucket_utc" in normalized:
+                    return Result(rows=[(params[1], 0, 0, 0.0, 0.0, 0.0, 0.0, None, None)])
+                if "SELECT count(*)::integer" in normalized:
+                    return Result(one=(0, 0))
+                return Result()
+
+        with patch("collector.storage.connect", return_value=Connection()):
+            summary = read_app_summary(7, "synthetic")
+
+        slots = summary["rhythm"]["slots"]
+        self.assertEqual(summary["rhythm"]["timezone"], "Europe/Istanbul")
+        self.assertEqual(len(slots), 168)
+        first_day = datetime.fromisoformat(slots[0]["local_date"]).date()
+        last_day = datetime.fromisoformat(slots[-1]["local_date"]).date()
+        self.assertEqual((slots[0]["local_hour"], slots[-1]["local_hour"]), (0, 23))
+        self.assertEqual((last_day - first_day).days, 6)
+        self.assertEqual(slots[0]["github_events"], 0)
+        self.assertIsNone(slots[1]["github_events"])
 
 
 class MoodServerTests(unittest.TestCase):
@@ -119,7 +191,12 @@ class MoodLiveTests(unittest.TestCase):
                 raise RuntimeError("db down")
             return rows
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(frozenset({ORIGIN}), self.saved.append, reader, self.hub))
+        def summarizer(days, kind):
+            return {"dataset_kind": kind, "days": days, "spotify": {"play_count": 5, "top_genres": ["indie rock"]}}
+
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0), make_handler(frozenset({ORIGIN}), self.saved.append, reader, self.hub, summarizer)
+        )
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.key = base64.b64encode(os.urandom(16)).decode()
@@ -197,3 +274,8 @@ class MoodLiveTests(unittest.TestCase):
         self.assertEqual(get("/mood/entries?days=abc")[0], 400)
         self.assertEqual(get("/mood/entries?dataset_kind=synthetic"), (503, {"error": "database unavailable"}))
         self.assertEqual(get("/mood/entries", origin="https://evil.example")[0], 403)
+        # Native macOS app calls /app/summary without an Origin header; untrusted browser origins are still blocked.
+        sum_status, sum_body = get("/app/summary?days=7", origin=None)
+        self.assertEqual(sum_status, 200)
+        self.assertEqual(sum_body["spotify"]["top_genres"], ["indie rock"])
+        self.assertEqual(get("/app/summary?days=7", origin="https://evil.example")[0], 403)

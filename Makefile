@@ -1,4 +1,4 @@
-.PHONY: mood-writer install-plugin build-plugin typecheck-plugin up down status test scan migrate import-calendar sync-github openrouter-meta weather-history spotify-auth sync-spotify import-spotify-history import-mac-power-log daily-refresh install-daily-refresh uninstall-daily-refresh
+.PHONY: mood-writer ingest-writer install-plugin build-plugin typecheck-plugin up down status test test-js scan migrate import-calendar sync-github sync-wakatime sync-listenbrainz sync-google-calendar sync-activitywatch watch-mac-screen sync-macos-screentime build-macos-app run-macos-app weather-history spotify-auth sync-spotify import-spotify-history import-mac-power-log daily-refresh install-daily-refresh uninstall-daily-refresh
 
 START_DATE ?= 2025-01-01
 END_DATE ?= $(shell date +%F)
@@ -23,13 +23,23 @@ down:
 
 mood-writer:
 	@test -n "$(MOOD_WRITER_PASSWORD)" || (echo 'Set MOOD_WRITER_PASSWORD (same value as in .env).' && exit 2)
-	@printf '%s\n' "SELECT 'CREATE ROLE mood_writer LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mood_writer') \\gexec" "ALTER ROLE mood_writer PASSWORD :'pw';" "GRANT SELECT, INSERT ON mood_entries TO mood_writer;" | docker compose exec -T db psql -U digital_time -d digital_time -v ON_ERROR_STOP=1 -v pw="$(MOOD_WRITER_PASSWORD)"
+	@printf '%s\n' "SELECT 'CREATE ROLE mood_writer LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mood_writer') \\gexec" "ALTER ROLE mood_writer PASSWORD :'pw';" "GRANT SELECT, INSERT ON mood_entries TO mood_writer;" "GRANT SELECT ON hourly_activity, activity_events, music_plays, music_artists, music_artist_genres, app_categories TO mood_writer;" | docker compose exec -T db psql -U digital_time -d digital_time -v ON_ERROR_STOP=1 -v pw="$(MOOD_WRITER_PASSWORD)"
+
+ingest-writer:
+	@test -n "$(INGEST_WRITER_PASSWORD)" || (echo 'Set INGEST_WRITER_PASSWORD (same value as in .env).' && exit 2)
+	@printf '%s\n' "SELECT 'CREATE ROLE ingest_writer LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ingest_writer') \\gexec" "ALTER ROLE ingest_writer PASSWORD :'pw';" "GRANT SELECT, INSERT, UPDATE ON activity_events, source_status TO ingest_writer;" | docker compose exec -T db psql -U digital_time -d digital_time -v ON_ERROR_STOP=1 -v pw="$(INGEST_WRITER_PASSWORD)"
 
 status:
 	docker compose ps
 
 test:
 	python3 -m unittest discover -s tests -v
+	$(MAKE) test-js
+
+test-js:
+	cd plugin && npm test
+	cd datasource && npm test
+	cd extensions/browser-focus && node --test tests/*.test.mjs
 
 scan:
 	python3 scripts/secret_scan.py
@@ -45,8 +55,29 @@ import-calendar:
 sync-github:
 	docker compose --profile tools run --build --rm collector sync-github --start-date "$(START_DATE)" --end-date "$(END_DATE)"
 
-openrouter-meta:
-	docker compose --profile tools run --build --rm collector openrouter-meta
+sync-wakatime:
+	docker compose --profile tools run --build --rm collector sync-wakatime --start-date "$(START_DATE)" --end-date "$(END_DATE)"
+
+sync-listenbrainz:
+	docker compose --profile tools run --build --rm collector sync-listenbrainz --start-date "$(START_DATE)" --end-date "$(END_DATE)"
+
+sync-google-calendar:
+	docker compose --profile tools run --build --rm collector sync-google-calendar --start-date "$(START_DATE)" --end-date "$(END_DATE)"
+
+sync-activitywatch:
+	docker compose --profile tools run --build --rm collector sync-activitywatch --start-date "$(START_DATE)" --end-date "$(END_DATE)"
+
+watch-mac-screen:
+	python3 -m collector watch-mac-screen
+
+sync-macos-screentime:
+	python3 -m collector sync-macos-screentime
+
+build-macos-app:
+	bash scripts/package-macos-app.sh
+
+run-macos-app: build-macos-app
+	open "$${TMPDIR:-/tmp}/digital-time-widget-app/DigitalTimeBar.app"
 
 weather-history:
 	docker compose --profile tools run --build --rm collector weather-history --start-date "$(START_DATE)" --end-date "$(END_DATE)"

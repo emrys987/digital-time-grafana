@@ -12,29 +12,6 @@ from collector.storage import (
 
 
 class StorageMappingTests(unittest.TestCase):
-    def test_ai_record_keeps_unknown_usage_as_null_and_marks_dataset(self):
-        row = activity_values(
-            {
-                "source": "ai_usage",
-                "source_record_id": "ai:req-1",
-                "event_type": "ai_usage",
-                "occurred_at_utc": "2026-12-01T12:00:00+00:00",
-                "timestamp_precision": "second",
-                "provider": "OpenRouter",
-                "model": "provider/model-x",
-                "input_tokens": None,
-                "output_tokens": 50,
-                "total_tokens": None,
-                "source_method": "api",
-            },
-            dataset_kind="personal",
-        )
-        self.assertEqual(row["dataset_kind"], "personal")
-        self.assertIsNone(row["input_tokens"])
-        self.assertIsNone(row["total_tokens"])
-        self.assertEqual(row["output_tokens"], 50)
-        self.assertIsNone(row["duration_seconds"])
-
     def test_rejects_unknown_dataset_kind(self):
         with self.assertRaises(ValueError):
             activity_values({"source": "github"}, dataset_kind="raw")

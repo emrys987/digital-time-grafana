@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS music_plays (
     artist_id text,
     artist_name text NOT NULL,
     listened_ms bigint CHECK (listened_ms IS NULL OR listened_ms >= 0),
+    track_duration_ms bigint CHECK (track_duration_ms IS NULL OR track_duration_ms >= 0),
     start_utc timestamptz,
     end_utc timestamptz,
     collected_at_utc timestamptz NOT NULL DEFAULT now(),
@@ -78,6 +79,8 @@ CREATE TABLE IF NOT EXISTS music_plays (
     CHECK ((start_utc IS NULL) = (end_utc IS NULL)),
     CHECK (start_utc IS NULL OR start_utc < end_utc)
 );
+
+ALTER TABLE music_plays ADD COLUMN IF NOT EXISTS track_duration_ms bigint CHECK (track_duration_ms IS NULL OR track_duration_ms >= 0);
 
 CREATE INDEX IF NOT EXISTS music_plays_time_idx ON music_plays (dataset_kind, played_at_utc);
 CREATE INDEX IF NOT EXISTS music_plays_artist_idx ON music_plays (dataset_kind, artist_key);
@@ -147,27 +150,26 @@ CREATE TABLE IF NOT EXISTS mood_entries (
 
 CREATE INDEX IF NOT EXISTS mood_entries_time_idx ON mood_entries (dataset_kind, logged_at_utc);
 
-CREATE OR REPLACE VIEW hourly_activity AS
+-- Recreate the derived view so legacy AI usage columns disappear without deleting stored rows.
+DROP VIEW IF EXISTS hourly_activity;
+CREATE VIEW hourly_activity AS
 WITH activity_raw AS (
     SELECT
         dataset_kind,
         date_trunc('hour', occurred_at_utc AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS bucket_utc,
-        count(*) FILTER (WHERE source = 'github')::integer AS github_events_raw,
-        sum(quantity) FILTER (WHERE source = 'github' AND event_type = 'commit_push') AS github_commits_raw,
-        count(*) FILTER (WHERE source = 'github' AND event_type = 'commit_push' AND quantity IS NULL)::integer AS github_commits_missing_raw,
-        count(*) FILTER (WHERE source = 'github' AND event_type = 'pull_request')::integer AS pull_requests_raw,
-        count(*) FILTER (WHERE source = 'github' AND event_type = 'issue')::integer AS issues_raw,
-        count(*) FILTER (WHERE source = 'github' AND event_type LIKE 'code_review%')::integer AS code_reviews_raw,
-        count(*) FILTER (WHERE source = 'ai_usage' AND timestamp_precision <> 'day')::integer AS ai_usage_rows_raw,
-        sum(total_tokens) FILTER (WHERE source = 'ai_usage' AND timestamp_precision <> 'day') AS ai_tokens_raw,
-        count(*) FILTER (WHERE source = 'ai_usage' AND timestamp_precision <> 'day' AND total_tokens IS NULL)::integer AS ai_tokens_missing_raw,
-        sum(cost_amount) FILTER (WHERE source = 'ai_usage' AND timestamp_precision <> 'day') AS ai_cost_raw,
-        count(*) FILTER (WHERE source = 'ai_usage' AND timestamp_precision <> 'day' AND cost_amount IS NULL)::integer AS ai_cost_missing_raw,
+        count(*) FILTER (WHERE source = 'github' AND timestamp_precision <> 'day')::integer AS github_events_raw,
+        sum(quantity) FILTER (WHERE source = 'github' AND event_type = 'commit_push' AND timestamp_precision <> 'day') AS github_commits_raw,
+        count(*) FILTER (WHERE source = 'github' AND event_type = 'commit_push' AND timestamp_precision <> 'day' AND quantity IS NULL)::integer AS github_commits_missing_raw,
+        count(*) FILTER (WHERE source = 'github' AND event_type = 'pull_request' AND timestamp_precision <> 'day')::integer AS pull_requests_raw,
+        count(*) FILTER (WHERE source = 'github' AND event_type = 'issue' AND timestamp_precision <> 'day')::integer AS issues_raw,
+        count(*) FILTER (WHERE source = 'github' AND event_type LIKE 'code_review%' AND timestamp_precision <> 'day')::integer AS code_reviews_raw,
         avg(temperature_c) FILTER (WHERE source = 'weather') AS temperature_c,
         avg(precipitation_probability) FILTER (WHERE source = 'weather') AS precipitation_probability,
-        sum(precipitation_mm) FILTER (WHERE source = 'weather') AS precipitation_mm
+        sum(precipitation_mm) FILTER (WHERE source = 'weather') AS precipitation_mm,
+        (max(weather_code) FILTER (WHERE source = 'weather'))::integer AS weather_code,
+        count(*) FILTER (WHERE source = 'local_git')::integer AS local_git_commits_raw
     FROM activity_events
-    WHERE source NOT IN ('screen_time', 'calendar_ics')
+    WHERE source NOT IN ('ai_usage', 'screen_time', 'screen_time_web', 'calendar_ics', 'google_calendar', 'wakatime', 'browser_focus')
     GROUP BY dataset_kind,
              date_trunc('hour', occurred_at_utc AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
 ), duration_raw AS (
@@ -179,18 +181,24 @@ WITH activity_raw AS (
             FILTER (WHERE e.source = 'screen_time') AS screen_seconds_raw,
         sum(extract(epoch FROM least(e.end_utc, buckets.bucket_utc + interval '1 hour')
                             - greatest(e.start_utc, buckets.bucket_utc)))
-            FILTER (WHERE e.source = 'calendar_ics') AS class_seconds_raw,
+            FILTER (WHERE e.source IN ('calendar_ics', 'google_calendar')) AS class_seconds_raw,
         sum(extract(epoch FROM least(e.end_utc, buckets.bucket_utc + interval '1 hour')
                             - greatest(e.start_utc, buckets.bucket_utc)))
             FILTER (WHERE e.source = 'mac_power' AND e.event_type = 'system_sleep'
-                      AND e.source_method = 'local_log_explicit_duration') AS mac_sleep_seconds_raw
+                      AND e.source_method = 'local_log_explicit_duration') AS mac_sleep_seconds_raw,
+        sum(extract(epoch FROM least(e.end_utc, buckets.bucket_utc + interval '1 hour')
+                            - greatest(e.start_utc, buckets.bucket_utc)))
+            FILTER (WHERE e.source = 'wakatime') AS coding_seconds_raw,
+        sum(extract(epoch FROM least(e.end_utc, buckets.bucket_utc + interval '1 hour')
+                            - greatest(e.start_utc, buckets.bucket_utc)))
+            FILTER (WHERE e.source = 'browser_focus') AS browser_focus_seconds_raw
     FROM activity_events e
     CROSS JOIN LATERAL generate_series(
         date_trunc('hour', e.start_utc AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
         date_trunc('hour', (e.end_utc - interval '1 microsecond') AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
         interval '1 hour'
     ) AS buckets(bucket_utc)
-    WHERE (e.source IN ('screen_time', 'calendar_ics')
+    WHERE (e.source IN ('screen_time', 'calendar_ics', 'google_calendar', 'wakatime', 'browser_focus')
        OR (e.source = 'mac_power' AND e.event_type = 'system_sleep'
            AND e.source_method = 'local_log_explicit_duration'))
       AND e.start_utc IS NOT NULL
@@ -201,8 +209,8 @@ WITH activity_raw AS (
         dataset_kind,
         date_trunc('hour', played_at_utc AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS bucket_utc,
         count(*)::integer AS spotify_play_count_raw,
-        sum(listened_ms) FILTER (WHERE listened_ms IS NOT NULL) AS spotify_listened_ms_raw,
-        count(*) FILTER (WHERE listened_ms IS NULL)::integer AS spotify_duration_missing_raw
+        sum(COALESCE(listened_ms, track_duration_ms)) FILTER (WHERE COALESCE(listened_ms, track_duration_ms) IS NOT NULL) AS spotify_listened_ms_raw,
+        count(*) FILTER (WHERE COALESCE(listened_ms, track_duration_ms) IS NULL)::integer AS spotify_duration_missing_raw
     FROM music_plays
     GROUP BY dataset_kind,
              date_trunc('hour', played_at_utc AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
@@ -236,20 +244,19 @@ WITH activity_raw AS (
         activity_raw.pull_requests_raw,
         activity_raw.issues_raw,
         activity_raw.code_reviews_raw,
-        activity_raw.ai_usage_rows_raw,
-        activity_raw.ai_tokens_raw,
-        activity_raw.ai_tokens_missing_raw,
-        activity_raw.ai_cost_raw,
-        activity_raw.ai_cost_missing_raw,
         duration_raw.screen_seconds_raw,
         duration_raw.class_seconds_raw,
         duration_raw.mac_sleep_seconds_raw,
+        duration_raw.coding_seconds_raw,
+        duration_raw.browser_focus_seconds_raw,
         music_raw.spotify_play_count_raw,
         music_raw.spotify_listened_ms_raw,
         music_raw.spotify_duration_missing_raw,
         activity_raw.temperature_c,
         activity_raw.precipitation_probability,
-        activity_raw.precipitation_mm
+        activity_raw.precipitation_mm,
+        activity_raw.weather_code,
+        activity_raw.local_git_commits_raw
     FROM bucket_keys
     LEFT JOIN activity_raw USING (dataset_kind, bucket_utc)
     LEFT JOIN duration_raw USING (dataset_kind, bucket_utc)
@@ -279,26 +286,19 @@ SELECT
          WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'github'
                       AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
                       AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS code_reviews,
-    CASE WHEN ai_usage_rows_raw > 0
-         THEN CASE WHEN ai_tokens_missing_raw > 0 THEN NULL ELSE COALESCE(ai_tokens_raw, 0) END
-         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'ai_usage'
+    CASE WHEN screen_seconds_raw IS NOT NULL THEN screen_seconds_raw
+         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'screen_time'
                       AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
-                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS ai_tokens,
-    CASE WHEN ai_usage_rows_raw > 0
-         THEN CASE WHEN ai_cost_missing_raw > 0 THEN NULL ELSE COALESCE(ai_cost_raw, 0) END
-         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'ai_usage'
-                      AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
-                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS ai_cost,
-    screen_seconds_raw AS screen_seconds,
+                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS screen_seconds,
     CASE WHEN class_seconds_raw IS NOT NULL THEN class_seconds_raw
-         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'calendar_ics'
+         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source IN ('calendar_ics', 'google_calendar')
                       AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
                       AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS class_seconds,
     temperature_c,
     precipitation_probability,
     precipitation_mm,
     CASE WHEN spotify_play_count_raw > 0 THEN spotify_play_count_raw
-         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'spotify'
+         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source IN ('spotify', 'listenbrainz')
                       AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
                       AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS spotify_play_count,
     CASE WHEN spotify_play_count_raw > 0
@@ -309,20 +309,36 @@ SELECT
     CASE WHEN mac_sleep_seconds_raw IS NOT NULL THEN mac_sleep_seconds_raw
          WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'mac_power'
                       AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
-                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS mac_sleep_seconds
+                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS mac_sleep_seconds,
+    CASE WHEN coding_seconds_raw IS NOT NULL THEN coding_seconds_raw
+         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'wakatime'
+                      AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
+                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS coding_seconds,
+    CASE WHEN browser_focus_seconds_raw IS NOT NULL THEN browser_focus_seconds_raw
+         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'browser_focus'
+                      AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
+                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS browser_focus_seconds,
+    CASE WHEN local_git_commits_raw > 0 THEN local_git_commits_raw
+         WHEN EXISTS (SELECT 1 FROM source_status s WHERE s.dataset_kind = raw.dataset_kind AND s.source = 'local_git'
+                      AND s.status IN ('complete', 'partial') AND s.coverage_start_utc <= raw.bucket_utc
+                      AND s.coverage_end_utc >= raw.bucket_utc + interval '1 hour') THEN 0 ELSE NULL END AS local_git_commits,
+    weather_code
 FROM raw;
 
 INSERT INTO source_status (dataset_kind, source, status, detail) VALUES
     ('personal', 'github', 'pending', 'Configure a read-only GitHub token to start collection.'),
-    ('personal', 'ai_usage', 'pending', 'OpenRouter metadata discovery and local exports are not configured.'),
-    ('personal', 'screen_time', 'pending', 'Screen-time data source is not configured.'),
+    ('personal', 'screen_time', 'pending', 'Run the local macOS foreground app watcher, ActivityWatch sync, or CSV importer.'),
     ('personal', 'calendar_ics', 'pending', 'Import the ICS file to populate class intervals.'),
+    ('personal', 'google_calendar', 'pending', 'Configure read-only Google Calendar OAuth credentials to sync live schedule intervals.'),
     ('personal', 'weather', 'pending', 'Configure a coarse location and date range.'),
     ('personal', 'spotify', 'pending', 'Connect read-only Spotify recently-played access or import an Extended Streaming History export.'),
+    ('personal', 'listenbrainz', 'pending', 'Configure a ListenBrainz username for paginated listen history.'),
     ('personal', 'musicbrainz_genres', 'pending', 'MusicBrainz genre metadata has not been looked up.'),
     ('personal', 'mac_power', 'pending', 'Run the host-side macOS pmset importer to capture machine sleep intervals.'),
+    ('personal', 'wakatime', 'pending', 'Configure a WakaTime or local Wakapi API key for IDE coding intervals.'),
+    ('personal', 'browser_focus', 'pending', 'Connect the local browser focus extension to ingest-api (domain-only).'),
+    ('personal', 'local_git', 'pending', 'Scan local git repositories for authored commit timestamps.'),
     ('synthetic', 'github', 'complete', 'Synthetic demonstration data only.'),
-    ('synthetic', 'ai_usage', 'complete', 'Synthetic demonstration data only.'),
     ('synthetic', 'screen_time', 'complete', 'Synthetic demonstration data only.'),
     ('synthetic', 'calendar_ics', 'complete', 'Synthetic demonstration data only.'),
     ('synthetic', 'weather', 'complete', 'Synthetic demonstration data only.'),
@@ -337,6 +353,10 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mood_writer') THEN
         GRANT SELECT, INSERT ON mood_entries TO mood_writer;
+        GRANT SELECT ON hourly_activity, activity_events, music_plays, music_artists, music_artist_genres, app_categories TO mood_writer;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ingest_writer') THEN
+        GRANT SELECT, INSERT, UPDATE ON activity_events, source_status TO ingest_writer;
     END IF;
 END
 $$;

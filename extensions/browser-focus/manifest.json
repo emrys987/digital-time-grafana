@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Digital Time Browser Focus",
+  "version": "0.1.0",
+  "description": "Sends domain-only active tab focus intervals to your local 127.0.0.1:8092 ingestion API. Never collects full URLs or page titles.",
+  "permissions": ["tabs", "idle", "storage", "alarms"],
+  "host_permissions": ["http://127.0.0.1:8092/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Digital Time Focus",
+    "default_popup": "popup.html"
+  }
+}

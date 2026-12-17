@@ -20,8 +20,10 @@ export const plugin = new PanelPlugin<TimeMapOptions>(TimeMapPanel).setPanelOpti
       settings: {
         options: [
           { label: 'Studio (blocks + 3D week)', value: 'studio' },
+          { label: 'Weekly rhythm heatmap (+ weather icons)', value: 'heatmap' },
+          { label: 'GitHub annual contribution calendar', value: 'github_calendar' },
+          { label: 'Weekly course schedule timetable', value: 'schedule' },
           { label: 'Hourly table', value: 'table' },
-          { label: 'Weekly heatmap', value: 'heatmap' },
         ],
       },
     })
@@ -32,12 +34,11 @@ export const plugin = new PanelPlugin<TimeMapOptions>(TimeMapPanel).setPanelOpti
       settings: {
         options: [
           { label: 'GitHub events', value: 'github_events' },
-          { label: 'AI tokens', value: 'ai_tokens' },
+          { label: 'Spotify music', value: 'spotify' },
           { label: 'Screen time', value: 'screen_seconds' },
           { label: 'Class duration', value: 'class_seconds' },
-          { label: 'Spotify plays', value: 'spotify_play_count' },
-          { label: 'Spotify listened minutes', value: 'spotify_listened_seconds' },
           { label: 'Mac sleep minutes', value: 'mac_sleep_seconds' },
+          { label: 'Weather icons', value: 'weather' },
         ],
       },
     })

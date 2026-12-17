@@ -6,7 +6,8 @@
   "scripts": {
     "build": "rollup --config",
     "dev": "rollup --config --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@grafana/data": "13.3.2",
@@ -14,7 +15,6 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-node-resolve": "16.0.1",
     "@types/react": "19.2.18",
     "rollup": "^4.50.0",

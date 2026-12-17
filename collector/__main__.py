@@ -11,17 +11,23 @@ import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from collector.github import fetch_github_events
+from collector.activitywatch import DEFAULT_AW_URL, fetch_activitywatch_screen_time
+from collector.gcal import fetch_google_calendar_events, refresh_google_access_token
+from collector.github import fetch_github_contribution_calendar, fetch_github_events
 from collector.ics import normalize_calendar_occurrences, read_calendar_file
+from collector.listenbrainz import fetch_listenbrainz_listens
+from collector.local_git import scan_local_git_repos
 from collector.locations import partition_location_periods
-from collector.normalize import normalize_ai_usage, normalize_screen_time
-from collector.openrouter import fetch_analytics_meta
+from collector.mac_screen_watcher import run_macos_watcher
+from collector.macos_screentime import push_macos_screentime_to_ingest, read_knowledge_screentime_intervals
+from collector.normalize import normalize_screen_time
 from collector.mac_power import parse_pmset_power_log
 from collector.musicbrainz import lookup_artist_genres
 from collector.scheduler import configured_sources, weather_status_for_coverage
 from collector.spotify import fetch_recently_played, refresh_access_token
 from collector.spotify_auth import authorize_spotify, read_env_file
 from collector.spotify_history import parse_extended_history_zip
+from collector.wakatime import DEFAULT_BASE_URL as WAKATIME_DEFAULT_URL, fetch_wakatime_durations
 from collector.storage import (
     get_source_coverage_end,
     list_music_artists_needing_genres,
@@ -80,25 +86,27 @@ def _github(args: argparse.Namespace) -> int:
         coverage_end_utc=result["coverage_end_utc"],
         detail=result["detail"] or f"Fetched {stored} supported activity records.",
     )
-    print(json.dumps({"source": "github", "status": result["status"], "records": stored, "detail": result["detail"]}))
+    calendar_days = 0
+    try:
+        cal = fetch_github_contribution_calendar(username, token, days=365)
+        calendar_days = upsert_activity_events(cal["records"])
+        upsert_source_status(
+            "github",
+            "complete",
+            coverage_key="calendar",
+            coverage_start_utc=cal["coverage_start_utc"],
+            coverage_end_utc=cal["coverage_end_utc"],
+            detail=f"Synced 365-day contribution calendar ({cal['total_contributions']} contributions).",
+        )
+    except (ValueError, RuntimeError, OSError):
+        pass
+    print(json.dumps({"source": "github", "status": result["status"], "records": stored, "calendar_days": calendar_days, "detail": result["detail"]}))
     return 0
 
 
 def _csv_rows(path: str):
     with open(path, newline="", encoding="utf-8-sig") as stream:
         yield from csv.DictReader(stream)
-
-
-def _ai_csv(args: argparse.Namespace) -> int:
-    rows = [normalize_ai_usage(row, args.provider, "export") for row in _csv_rows(args.path)]
-    upsert_activity_events(rows)
-    upsert_source_status(
-        "ai_usage",
-        "partial",
-        detail=f"Imported {len(rows)} metadata-only CSV rows; coverage not asserted.",
-    )
-    print(json.dumps({"source": "ai_usage", "status": "partial", "records": len(rows)}))
-    return 0
 
 
 def _screen_csv(args: argparse.Namespace) -> int:
@@ -176,7 +184,7 @@ def _spotify_auth(_: argparse.Namespace) -> int:
     return 0
 
 
-def _spotify_sync(_: argparse.Namespace) -> int:
+def _spotify_sync(args: argparse.Namespace) -> int:
     config = _configuration()
     client_id = config.get("SPOTIFY_CLIENT_ID", "")
     refresh_token = config.get("SPOTIFY_REFRESH_TOKEN", "")
@@ -185,8 +193,8 @@ def _spotify_sync(_: argparse.Namespace) -> int:
         print(json.dumps({"source": "spotify", "status": "pending", "records": 0}))
         return 0
     try:
-        cursor = get_source_coverage_end("spotify")
-        if cursor is None:
+        cursor = None if getattr(args, "resync_recent", False) else get_source_coverage_end("spotify")
+        if cursor is None and not getattr(args, "resync_recent", False):
             cursor = get_source_coverage_end("spotify", coverage_key="export")
         access_token = refresh_access_token(
             client_id,
@@ -236,12 +244,73 @@ def _mac_power_import(args: argparse.Namespace) -> int:
     return 0
 
 
-def _openrouter_meta(_: argparse.Namespace) -> int:
-    key = os.environ.get("OPENROUTER_MANAGEMENT_KEY", "")
-    payload = fetch_analytics_meta(key)
-    # Only metric/dimension names are displayed. The key is never printed.
-    data = payload.get("data", payload)
-    print(json.dumps(data, ensure_ascii=False, indent=2))
+def _wakatime_sync(args: argparse.Namespace) -> int:
+    start_utc, end_utc = _day_range_args(args)
+    key = os.environ.get("WAKATIME_API_KEY", "")
+    base_url = os.environ.get("WAKATIME_API_URL", WAKATIME_DEFAULT_URL) or WAKATIME_DEFAULT_URL
+    result = fetch_wakatime_durations(key, start_utc, end_utc, base_url=base_url)
+    stored = upsert_activity_events(result["records"])
+    upsert_source_status(
+        "wakatime",
+        result["status"],
+        coverage_start_utc=result["coverage_start_utc"],
+        coverage_end_utc=result["coverage_end_utc"],
+        detail=result["detail"],
+    )
+    print(json.dumps({"source": "wakatime", "status": result["status"], "records": stored}))
+    return 0
+
+
+def _listenbrainz_sync(args: argparse.Namespace) -> int:
+    start_utc, end_utc = _day_range_args(args)
+    username = os.environ.get("LISTENBRAINZ_USERNAME", "")
+    token = os.environ.get("LISTENBRAINZ_TOKEN", "")
+    result = fetch_listenbrainz_listens(username, start_utc, end_utc, token=token)
+    stored = upsert_music_plays(result["records"])
+    upsert_source_status(
+        "listenbrainz",
+        result["status"],
+        coverage_start_utc=result["coverage_start_utc"],
+        coverage_end_utc=result["coverage_end_utc"],
+        detail=result["detail"],
+    )
+    try:
+        enriched, errors = _enrich_music_artists()
+        genre_status = "partial" if errors else "complete"
+    except (ValueError, RuntimeError, OSError):
+        enriched, genre_status = 0, "error"
+        upsert_source_status("musicbrainz_genres", "error", detail="Genre lookup failed; retry later.")
+    print(
+        json.dumps(
+            {
+                "source": "listenbrainz",
+                "status": result["status"],
+                "records": stored,
+                "artists_enriched": enriched,
+                "genre_status": genre_status,
+            }
+        )
+    )
+    return 0
+
+
+def _google_calendar_sync(args: argparse.Namespace) -> int:
+    start_utc, end_utc = _day_range_args(args)
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "")
+    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+    refresh_token = os.environ.get("GOOGLE_REFRESH_TOKEN", "")
+    calendar_id = os.environ.get("GOOGLE_CALENDAR_ID", "primary") or "primary"
+    access_token = refresh_google_access_token(client_id, client_secret, refresh_token)
+    result = fetch_google_calendar_events(access_token, start_utc, end_utc, calendar_id=calendar_id)
+    stored = upsert_activity_events(result["records"])
+    upsert_source_status(
+        "google_calendar",
+        result["status"],
+        coverage_start_utc=result["coverage_start_utc"],
+        coverage_end_utc=result["coverage_end_utc"],
+        detail=result["detail"],
+    )
+    print(json.dumps({"source": "google_calendar", "status": result["status"], "records": stored}))
     return 0
 
 
@@ -461,18 +530,98 @@ def _daily_refresh(_: argparse.Namespace) -> int:
         upsert_source_status("weather", "pending", detail="Weather label and approximate coordinates are not configured.")
         statuses["weather"] = "pending"
 
-    upsert_source_status(
-        "ai_usage",
-        "pending",
-        detail="OpenRouter metadata discovery is available; scheduled usage query and other AI exports are not configured.",
-    )
-    upsert_source_status(
-        "screen_time",
-        "pending",
-        detail="No automatic macOS/Android export is configured; use the metadata CSV importer.",
-    )
-    statuses["ai_usage"] = "pending"
-    statuses["screen_time"] = "pending"
+    if get_source_coverage_end("screen_time") is None:
+        upsert_source_status(
+            "screen_time",
+            "pending",
+            detail="Run the local macOS foreground app watcher, ActivityWatch sync, or metadata CSV importer.",
+        )
+        statuses["screen_time"] = "pending"
+    else:
+        statuses["screen_time"] = "partial"
+
+    if configured["wakatime"]:
+        try:
+            waka_start = max(date.fromisoformat(start_date), today - timedelta(days=14)).isoformat()
+            waka_start_utc, waka_end_utc = local_date_bounds_utc(waka_start, end_date)
+            base_url = os.environ.get("WAKATIME_API_URL", WAKATIME_DEFAULT_URL) or WAKATIME_DEFAULT_URL
+            waka_result = fetch_wakatime_durations(
+                os.environ["WAKATIME_API_KEY"], waka_start_utc, waka_end_utc, base_url=base_url
+            )
+            upsert_activity_events(waka_result["records"])
+            upsert_source_status(
+                "wakatime",
+                waka_result["status"],
+                coverage_start_utc=waka_result["coverage_start_utc"],
+                coverage_end_utc=waka_result["coverage_end_utc"],
+                detail=waka_result["detail"],
+            )
+            statuses["wakatime"] = waka_result["status"]
+        except (ValueError, RuntimeError, OSError):
+            upsert_source_status("wakatime", "error", detail="Daily WakaTime sync failed; check WAKATIME_API_KEY.")
+            statuses["wakatime"] = "error"
+    else:
+        upsert_source_status("wakatime", "pending", detail="WakaTime / Wakapi API key is not configured.")
+        statuses["wakatime"] = "pending"
+
+    if configured["listenbrainz"]:
+        try:
+            lb_cursor = get_source_coverage_end("listenbrainz")
+            lb_start_utc, lb_end_utc = local_date_bounds_utc(start_date, end_date)
+            if lb_cursor is not None and lb_cursor < lb_end_utc:
+                lb_start_utc = lb_cursor
+            lb_result = fetch_listenbrainz_listens(
+                os.environ["LISTENBRAINZ_USERNAME"],
+                lb_start_utc,
+                lb_end_utc,
+                token=os.environ.get("LISTENBRAINZ_TOKEN", ""),
+            )
+            upsert_music_plays(lb_result["records"])
+            upsert_source_status(
+                "listenbrainz",
+                lb_result["status"],
+                coverage_start_utc=lb_result["coverage_start_utc"],
+                coverage_end_utc=lb_result["coverage_end_utc"],
+                detail=lb_result["detail"],
+            )
+            _enrich_music_artists()
+            statuses["listenbrainz"] = lb_result["status"]
+        except (ValueError, RuntimeError, OSError):
+            upsert_source_status("listenbrainz", "error", detail="Daily ListenBrainz sync failed.")
+            statuses["listenbrainz"] = "error"
+    else:
+        upsert_source_status("listenbrainz", "pending", detail="ListenBrainz username is not configured.")
+        statuses["listenbrainz"] = "pending"
+
+    if configured["google_calendar"]:
+        try:
+            gcal_start_utc, gcal_end_utc = local_date_bounds_utc(start_date, end_date)
+            gcal_access = refresh_google_access_token(
+                os.environ["GOOGLE_CLIENT_ID"],
+                os.environ["GOOGLE_CLIENT_SECRET"],
+                os.environ["GOOGLE_REFRESH_TOKEN"],
+            )
+            gcal_result = fetch_google_calendar_events(
+                gcal_access,
+                gcal_start_utc,
+                gcal_end_utc,
+                calendar_id=os.environ.get("GOOGLE_CALENDAR_ID", "primary") or "primary",
+            )
+            upsert_activity_events(gcal_result["records"])
+            upsert_source_status(
+                "google_calendar",
+                gcal_result["status"],
+                coverage_start_utc=gcal_result["coverage_start_utc"],
+                coverage_end_utc=gcal_result["coverage_end_utc"],
+                detail=gcal_result["detail"],
+            )
+            statuses["google_calendar"] = gcal_result["status"]
+        except (ValueError, RuntimeError, OSError):
+            upsert_source_status("google_calendar", "error", detail="Daily Google Calendar sync failed.")
+            statuses["google_calendar"] = "error"
+    else:
+        upsert_source_status("google_calendar", "pending", detail="Google Calendar OAuth credentials are not configured.")
+        statuses["google_calendar"] = "pending"
     if configured["spotify"]:
         try:
             cursor = get_source_coverage_end("spotify")
@@ -509,6 +658,122 @@ def _serve_mood(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve_ingest(args: argparse.Namespace) -> int:
+    from collector.ingest_api import serve_ingest
+
+    serve_ingest(args.host, args.port)
+    return 0
+
+
+def _watch_mac_screen(args: argparse.Namespace) -> int:
+    config = _configuration()
+    token = config.get("LOCAL_INGEST_TOKEN", "")
+    if not token:
+        raise ValueError("Set LOCAL_INGEST_TOKEN in .env before running watch-mac-screen")
+    pushed = run_macos_watcher(
+        ingest_url=args.ingest_url,
+        ingest_token=token,
+        poll_seconds=args.poll_seconds,
+        flush_seconds=args.flush_seconds,
+        idle_threshold_seconds=args.idle_seconds,
+        duration_limit_seconds=args.duration_seconds,
+    )
+    print(json.dumps({"source": "screen_time", "method": "mac_screen_watcher", "pushed": pushed}))
+    return 0
+
+
+def _sync_macos_screentime(args: argparse.Namespace) -> int:
+    config = _configuration()
+    token = config.get("LOCAL_INGEST_TOKEN", "")
+    if not token:
+        raise ValueError("Set LOCAL_INGEST_TOKEN in .env before running sync-macos-screentime")
+    end_utc = datetime.now(UTC)
+    start_utc = end_utc - timedelta(days=max(1, min(args.days, 60)))
+    try:
+        extracted = read_knowledge_screentime_intervals(start_utc, end_utc)
+    except PermissionError as exc:
+        print(str(exc), file=sys.stderr)
+        return 3
+    stored = push_macos_screentime_to_ingest(
+        extracted["intervals"],
+        ingest_url=args.ingest_url,
+        ingest_token=token,
+        coverage_start_utc=extracted["coverage_start_utc"],
+        coverage_end_utc=extracted["coverage_end_utc"],
+    )
+    print(
+        json.dumps(
+            {
+                "source": "screen_time",
+                "method": "macos_knowledge_db",
+                "intervals": len(extracted["intervals"]),
+                "stored": stored,
+            }
+        )
+    )
+    return 0
+
+
+def _activitywatch_sync(args: argparse.Namespace) -> int:
+    start_utc, end_utc = _day_range_args(args)
+    base_url = os.environ.get("ACTIVITYWATCH_URL", DEFAULT_AW_URL) or DEFAULT_AW_URL
+    result = fetch_activitywatch_screen_time(start_utc, end_utc, base_url=base_url)
+    stored = upsert_activity_events(result["records"])
+    upsert_source_status(
+        "screen_time",
+        result["status"],
+        coverage_key="activitywatch",
+        coverage_start_utc=result["coverage_start_utc"],
+        coverage_end_utc=result["coverage_end_utc"],
+        detail=result["detail"],
+    )
+    print(json.dumps({"source": "screen_time", "method": "activitywatch", "status": result["status"], "records": stored}))
+    return 0
+
+
+def _local_git_scan(args: argparse.Namespace) -> int:
+    start_utc, end_utc = _day_range_args(args)
+    result = scan_local_git_repos(args.repos, start_utc, end_utc, author=args.author or "")
+    if args.ingest_url:
+        config = _configuration()
+        token = config.get("LOCAL_INGEST_TOKEN", "")
+        if not token:
+            raise ValueError("Set LOCAL_INGEST_TOKEN in .env to push git commits to ingest-api")
+        if not result["records"]:
+            print(json.dumps({"source": "local_git", "status": result["status"], "records": 0}))
+            return 0
+        from collector.http import request_json
+
+        commits_payload = [
+            {
+                "repository": row["repository"],
+                "commit_hash": row["source_record_id"].split(":", 1)[1],
+                "authored_at": row["occurred_at_utc"],
+            }
+            for row in result["records"]
+        ]
+        response = request_json(
+            args.ingest_url.rstrip("/") + "/v1/git-commits",
+            method="POST",
+            headers={"Authorization": f"Bearer {token}"},
+            body={"commits": commits_payload},
+            timeout=15,
+        )
+        print(json.dumps({"source": "local_git", "status": "partial", "records": response.get("stored", 0)}))
+        return 0
+
+    stored = upsert_activity_events(result["records"])
+    upsert_source_status(
+        "local_git",
+        result["status"],
+        coverage_start_utc=result["coverage_start_utc"],
+        coverage_end_utc=result["coverage_end_utc"],
+        detail=result["detail"],
+    )
+    print(json.dumps({"source": "local_git", "status": result["status"], "records": stored}))
+    return 0
+
+
 def _add_date_range(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--start-date", required=True, help="Inclusive local date, YYYY-MM-DD")
     parser.add_argument("--end-date", required=True, help="Inclusive local date, YYYY-MM-DD")
@@ -527,11 +792,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_date_range(github)
     github.set_defaults(run=_github)
 
-    ai_csv = subparsers.add_parser("import-ai-csv", help="Import allow-listed AI usage metadata")
-    ai_csv.add_argument("path")
-    ai_csv.add_argument("--provider", required=True)
-    ai_csv.set_defaults(run=_ai_csv)
-
     screen_csv = subparsers.add_parser("import-screen-csv", help="Import app-level screen-time totals")
     screen_csv.add_argument("path")
     screen_csv.set_defaults(run=_screen_csv)
@@ -545,14 +805,24 @@ def build_parser() -> argparse.ArgumentParser:
     spotify_auth.set_defaults(run=_spotify_auth)
 
     spotify_sync = subparsers.add_parser("sync-spotify", help="Fetch Spotify recent listening metadata")
+    spotify_sync.add_argument("--resync-recent", action="store_true", help="Re-fetch the latest 50 tracks ignoring cursor to backfill metadata")
     spotify_sync.set_defaults(run=_spotify_sync)
 
     mac_power = subparsers.add_parser("import-mac-power-log", help="Import explicit Sleep/Wake intervals from a local pmset log")
     mac_power.add_argument("path", help="Log file path or - to read stdin")
     mac_power.set_defaults(run=_mac_power_import)
 
-    meta = subparsers.add_parser("openrouter-meta", help="Discover available OpenRouter analytics fields")
-    meta.set_defaults(run=_openrouter_meta)
+    wakatime = subparsers.add_parser("sync-wakatime", help="Fetch allow-listed IDE coding intervals from WakaTime or Wakapi")
+    _add_date_range(wakatime)
+    wakatime.set_defaults(run=_wakatime_sync)
+
+    listenbrainz = subparsers.add_parser("sync-listenbrainz", help="Fetch paginated listen history from ListenBrainz")
+    _add_date_range(listenbrainz)
+    listenbrainz.set_defaults(run=_listenbrainz_sync)
+
+    gcal = subparsers.add_parser("sync-google-calendar", help="Fetch timed schedule intervals from Google Calendar REST v3")
+    _add_date_range(gcal)
+    gcal.set_defaults(run=_google_calendar_sync)
 
     weather = subparsers.add_parser("weather-history", help="Import historical hourly weather context")
     _add_date_range(weather)
@@ -578,6 +848,35 @@ def build_parser() -> argparse.ArgumentParser:
     mood.add_argument("--host", default="127.0.0.1")
     mood.add_argument("--port", type=int, default=8091)
     mood.set_defaults(run=_serve_mood)
+
+    ingest = subparsers.add_parser("serve-ingest", help="Serve the local authenticated ingestion API for host/browser collectors")
+    ingest.add_argument("--host", default="127.0.0.1")
+    ingest.add_argument("--port", type=int, default=8092)
+    ingest.set_defaults(run=_serve_ingest)
+
+    mac_watch = subparsers.add_parser("watch-mac-screen", help="Sample frontmost macOS app names and push active intervals to ingest-api")
+    mac_watch.add_argument("--ingest-url", default="http://127.0.0.1:8092")
+    mac_watch.add_argument("--poll-seconds", type=float, default=5.0)
+    mac_watch.add_argument("--flush-seconds", type=float, default=60.0)
+    mac_watch.add_argument("--idle-seconds", type=float, default=180.0)
+    mac_watch.add_argument("--duration-seconds", type=float, default=None, help="Optional run bound; omit to run continuously")
+    mac_watch.set_defaults(run=_watch_mac_screen)
+
+    mac_st = subparsers.add_parser("sync-macos-screentime", help="Read macOS Screen Time (knowledgeC.db) read-only and push to local ingest-api")
+    mac_st.add_argument("--days", type=int, default=30, help="Days of Screen Time history to read (default: 30)")
+    mac_st.add_argument("--ingest-url", default="http://127.0.0.1:8092")
+    mac_st.set_defaults(run=_sync_macos_screentime)
+
+    aw = subparsers.add_parser("sync-activitywatch", help="Import active app intervals from a local ActivityWatch server without window titles")
+    _add_date_range(aw)
+    aw.set_defaults(run=_activitywatch_sync)
+
+    local_git = subparsers.add_parser("scan-local-git", help="Scan local git repositories for authored commit timestamps without messages")
+    local_git.add_argument("repos", nargs="+", help="One or more local git repository directories")
+    _add_date_range(local_git)
+    local_git.add_argument("--author", default="", help="Optional git --author filter")
+    local_git.add_argument("--ingest-url", default="", help="Optional http://127.0.0.1:8092 push URL for host execution")
+    local_git.set_defaults(run=_local_git_scan)
     return parser
 
 

@@ -18,7 +18,7 @@ export interface HourRow {
   values: Record<string, number | null>;
 }
 
-export type SessionKind = 'sleep' | 'class' | 'code' | 'music' | 'ai' | 'screen';
+export type SessionKind = 'sleep' | 'class' | 'code' | 'music' | 'screen';
 
 /** A run of consecutive active hours on one local day. Start and end are local hours (0–24, fractional). */
 export interface Session {
@@ -42,7 +42,6 @@ export const SESSION_RULES: Record<SessionKind, KindRule> = {
   screen: { field: 'screen_seconds', threshold: 600, seconds: true },
   music: { field: 'spotify_listened_seconds', threshold: 300, seconds: true },
   code: { field: 'github_events', threshold: 1, seconds: false },
-  ai: { field: 'ai_tokens', threshold: 1, seconds: false },
 };
 
 export function knownNumber(value: unknown): number | null {

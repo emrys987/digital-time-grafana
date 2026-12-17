@@ -7,7 +7,6 @@ export const KIND_STYLE: Record<SessionKind, { label: string; stops: string[] }>
   screen: { label: 'Ekran', stops: ['#F7FBC9', '#E3F23A', '#C2D118'] },
   music: { label: 'Spotify', stops: ['#F7C9E2', '#E8A9CF', '#FFFFFF', '#6E4F78'] },
   code: { label: 'GitHub', stops: ['#C9D8F7', '#7FA7EE', '#4D80E6'] },
-  ai: { label: 'AI', stops: ['#EBDDF8', '#C9A3E6', '#8E6BB8'] },
 };
 
 const C = Math.cos(Math.PI / 6);

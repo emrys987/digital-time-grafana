@@ -9,7 +9,7 @@ import {
   type DataSourceJsonData,
   type TestDataSourceResponse,
 } from '@grafana/data';
-import { baseUrl, dailyMeans, daysFor, describeFailure, entriesUrl, parseEntries, type Aggregate, type DatasetKind } from './mood';
+import { baseUrl, dailyMeans, daysFor, describeFailure, entriesUrl, parseEntries, testMoodDatasource, type Aggregate, type DatasetKind } from './mood';
 
 export interface MoodQuery extends DataQuery {
   datasetKind?: DatasetKind;
@@ -71,12 +71,6 @@ export class MoodDataSource extends DataSourceApi<MoodQuery, MoodOptions> {
   }
 
   async testDatasource(): Promise<TestDataSourceResponse> {
-    try {
-      await this.getJson(`${this.moodUrl}/health`);
-      const body = (await this.getJson(entriesUrl(this.moodUrl, 7, 'personal'))) as { entries?: unknown[] };
-      return { status: 'success', message: `Duygu servisi çalışıyor · son 7 günde ${body.entries?.length ?? 0} kayıt.` };
-    } catch (error) {
-      return { status: 'error', message: error instanceof Error ? error.message : String(error) };
-    }
+    return testMoodDatasource(this.moodUrl, (url) => this.getJson(url));
   }
 }

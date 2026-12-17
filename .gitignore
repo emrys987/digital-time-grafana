@@ -12,3 +12,9 @@ node_modules/
 dist/
 coverage/
 grafana.db
+macos-app/.build/
+macos-app/*.app/
+macos-app/DerivedData/
+macos-app/.swiftpm/
+macos-app/DigitalTimeBar.xcodeproj/xcuserdata/
+macos-app/DigitalTimeBar.xcodeproj/project.xcworkspace/xcuserdata/

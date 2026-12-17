@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { baseUrl, dailyMeans, daysFor, describeFailure, entriesUrl, parseEntries } from '../src/mood.ts';
+import { baseUrl, dailyMeans, daysFor, describeFailure, entriesUrl, parseEntries, testMoodDatasource } from '../src/mood.ts';
 
 test('urls trim slashes and default to the local service', () => {
   assert.equal(baseUrl(undefined), 'http://127.0.0.1:8091');
@@ -41,4 +41,18 @@ test('failures become actionable messages', () => {
   assert.match(describeFailure('u', 403), /MOOD_ALLOWED_ORIGINS/);
   assert.match(describeFailure('u', 503), /veritabanına/);
   assert.match(describeFailure('u', 400, { error: 'days must be' }), /400: days must be/);
+});
+
+test('Save & Test checks health and uses only the synthetic dataset', async () => {
+  const requested = [];
+  const result = await testMoodDatasource('http://127.0.0.1:8091/', async (url) => {
+    requested.push(url);
+    return url.endsWith('/health') ? { status: 'ok' } : { entries: [{ score: 4 }] };
+  });
+  assert.deepEqual(requested, [
+    'http://127.0.0.1:8091/health',
+    'http://127.0.0.1:8091/mood/entries?days=7&dataset_kind=synthetic',
+  ]);
+  assert.equal(result.status, 'success');
+  assert.match(result.message, /1 sentetik kayıt/);
 });

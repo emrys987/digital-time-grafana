@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Digital Time Focus</title>
+  <style>
+    body {
+      width: 300px;
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #1E2324;
+      color: #F4F4F0;
+      font-size: 12px;
+    }
+    h1 { font-size: 14px; margin: 0 0 4px; color: #E3F23A; }
+    p { margin: 4px 0 10px; color: #B9C0BF; line-height: 1.4; }
+    label { display: block; margin-top: 8px; font-size: 11px; color: #E6E8E6; }
+    input[type="password"], input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 4px;
+      padding: 6px 8px;
+      background: #2A3133;
+      border: 1px solid #5E6A6C;
+      color: #F4F4F0;
+      font-size: 12px;
+    }
+    .row { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+    button {
+      margin-top: 10px;
+      padding: 7px 12px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      background: #E3F23A;
+      color: #1E2324;
+    }
+    button.secondary { background: transparent; color: #F4F4F0; border: 1px solid #5E6A6C; }
+    #status { margin-top: 10px; font-size: 11px; color: #B9C0BF; }
+  </style>
+</head>
+<body>
+  <h1>Digital Time · Odak</h1>
+  <p>Yalnızca izinli alan adını ve aktif süreyi yerel <code>127.0.0.1:8092</code> API'ına gönderir. Tam URL veya başlık toplanmaz.</p>
+  <label>LOCAL_INGEST_TOKEN (.env içinden)
+    <input id="token" type="password" placeholder="Bearer token">
+  </label>
+  <label>Ek izinli domainler (virgülle)
+    <input id="custom" type="text" placeholder="leetcode.com, kaggle.com">
+  </label>
+  <label class="row">
+    <input id="allowOnly" type="checkbox" checked>
+    <span>Yalnızca izinli domain listesini kaydet</span>
+  </label>
+  <div class="row">
+    <button id="save" type="button">Kaydet</button>
+    <button id="flush" class="secondary" type="button">Şimdi Gönder</button>
+  </div>
+  <div id="status"></div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

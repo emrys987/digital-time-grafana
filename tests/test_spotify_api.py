@@ -50,6 +50,7 @@ class SpotifyAPIAdapterTests(unittest.TestCase):
         self.assertEqual(row["artist_id"], "artist-1")
         self.assertEqual(row["artist_name"], "Example Artist")
         self.assertIsNone(row["listened_ms"])
+        self.assertEqual(row["track_duration_ms"], 240000)
         self.assertIsNone(row["start_utc"])
         self.assertIsNone(row["end_utc"])
 

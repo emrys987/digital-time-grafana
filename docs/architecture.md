@@ -3,16 +3,17 @@
 ## Seçilen MVP mimarisi
 
 ```text
-ICS / CSV / HTTP APIs
+ICS / CSV / Resmi HTTP API'lar (GitHub, Spotify, WakaTime, ListenBrainz, Google Calendar, Open-Meteo)
         │  Python collectors (allow-list normalization, retries, pagination)
         ▼
-PostgreSQL (local Docker volume; UTC; idempotent keys; source coverage)
-        │  SQL view performs hourly aggregation and known-coverage checks
-        ▼
-Grafana OSS ── custom React panel + standard panels
+PostgreSQL (local Docker volume; UTC; idempotent keys; source coverage)  ◄── mood-api (127.0.0.1:8091, mood_writer)
+        │                                                                ◄── ingest-api (127.0.0.1:8092, ingest_writer)
+        │  SQL view performs hourly aggregation and known-coverage checks       ▲
+        ▼                                                                       │
+Grafana OSS ── custom Studio/Heatmap panel + Mood datasource + standard panels  └── macOS app watcher / browser focus ext / local git scanner
 ```
 
-Grafana PostgreSQL’e yalnızca `grafana_reader` rolüyle bağlanır. Collector bağlantısı ayrı veritabanı kullanıcısıdır. Token’lar collector container ortam değişkenlerinde tutulur; dashboard JSON, query ve URL’lere eklenmez. PostgreSQL ve Grafana portları loopback’e bağlanır.
+Grafana PostgreSQL’e yalnızca `grafana_reader` rolüyle bağlanır. Collector bağlantısı, duygu servisi (`mood_writer`) ve yerel veri toplama servisi (`ingest_writer`) birbirinden ayrı, en az yetkili veritabanı rollerini kullanır. Token’lar ortam değişkenlerinde veya HTTP `Authorization` başlığında tutulur; dashboard JSON, query ve URL’lere eklenmez. PostgreSQL, Grafana, `mood-api` ve `ingest-api` portları yalnızca loopback (`127.0.0.1`) arayüzüne bağlanır.
 
 ## Alternatifler
 
@@ -30,7 +31,7 @@ MVP kişisel ve küçük ölçekli olduğundan lokal PostgreSQL seçildi. Timesc
 - HTTP client timeout kullanır; 429, rate limit, geçici ağ ve 5xx hatalarını sınırlı exponential backoff ile tekrar dener.
 - GitHub sayfalanır; Events API kapsam sınırı `source_status` tablosuna aktarılır.
 - ICS recurrence ve exception tarihleri normalizasyonda genişletilir.
-- AI/screen CSV importer yalnızca izinli alanları seçer. Bilinmeyen sütunlar veritabanına yazılmaz.
+- Screen-time CSV importer yalnızca izinli alanları seçer. Bilinmeyen sütunlar veritabanına yazılmaz.
 - Hava durumunda lokasyon ve geçerlilik aralıkları ayrıca tutulabilir; her hava verisi `historical_reanalysis` veya `forecast` olarak etiketlenir.
 
 ## Günlük yenileme

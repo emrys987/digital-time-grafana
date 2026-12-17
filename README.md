@@ -1,37 +1,42 @@
 # Kişisel Dijital Zaman Analizi
 
-Bu yerel MVP; GitHub etkinliği, AI kullanım metrikleri, uygulama bazında ekran süresi, ders takvimi ve hava durumunu aynı UTC zaman çizgisinde birleştirir. Grafana veriyi toplamaz; PostgreSQL’den okur ve gösterir. İlk açılışta yalnızca açıkça etiketlenmiş sentetik demo verisi görünür.
+Bu yerel MVP; GitHub etkinliği, uygulama bazında ekran süresi, ders takvimi ve hava durumunu aynı UTC zaman çizgisinde birleştirir. Grafana veriyi toplamaz; PostgreSQL’den okur ve gösterir. İlk açılışta yalnızca açıkça etiketlenmiş sentetik demo verisi görünür.
 
 ## Grup
 
-Deniz Karasakal · Tuna Taçkın — MIS 233 final projesi. Panelin başlığında "Developed by Deniz Karasakal & Tuna Taçkın" yazar.
+Deniz Karasakal · Tunahan Taçkın — MIS 233 final projesi. Panelin başlığında "Developed by Deniz Karasakal & Tunahan Taçkın" yazar.
 
 ## Talep ettiğimiz bonuslar
 
-| Bonus | Nerede | Nasıl denenir |
-|---|---|---|
-| AI (1–10) + VBB | `plugin/src/insights.ts`, `plugin/src/AiSummary.tsx` | Studio görünümünde "Haftalık özet" kutusu. İstatistikleri (duygu ile uyku/GitHub/müzik/ekran arasındaki Pearson r ve permütasyon p değeri, uyku ortası, yağışlı ve kuru saatler) panel kendisi hesaplar. Claude (`claude-opus-5-5`) yalnızca bu olgu metinlerini sözcüğe döker (tarayıcıdan doğrudan Messages API, SDK yok). Yanıttaki her sayı olgularla karşılaştırılır ve "n/n sayı veriyle doğrulandı" diye gösterilir. API anahtarı yalnızca tarayıcının localStorage'ında durur. Anahtar yoksa çevrimdışı özet çalışır. |
-| WebSocket (+5) | `collector/mood_api.py` (`/mood/stream`), `plugin/src/useLiveMood.ts` | Duygu servisi her yeni kaydı WebSocket ile yayınlar. Panel sayfa yenilenmeden günceller ve "● canlı" yazar. Yalnızca izinli Grafana origin'i bağlanabilir. Standart kütüphane ile yazıldı (RFC 6455). |
-| Data source (+5) | `datasource/` (`digital-time-mood-datasource`) | Duygu servisinin `/mood/entries` ucunu okur. Sorgu parametreleri: veri seti (kişisel/sentetik) ve gösterim (her kayıt / günlük ortalama, boş gün = bilinmiyor). Servis kapalıysa "Duygu servisine ulaşılamadı… make up" gibi anlaşılır bir hata verir. "Save & test" sağlık kontrolü yapar. |
-| Dokümantasyon (+1) | Bu README, `docs/decision-log.md` | Kurulum, bonus tablosu, grup üyeleri. |
+| Bonus Kategorisi | Puan | Nerede | Nasıl denenir / Açıklama |
+|---|---|---|---|
+| **Zorunlu Koşul (Geçme Kriteri)** | **90%** | `plugin/` (`digital-time-panel`) | Eklenti hatasız derlenir, Grafana içinde yüklenir ve tüm görünümlerde **"Developed by Deniz Karasakal & Tunahan Taçkın"** ibaresini gösterir. |
+| **AI + VBB (Very Big Bonus)** | **1–10 + VBB** | `plugin/src/insights.ts`, `plugin/src/aiProvider.ts`, `plugin/src/AiSummary.tsx`, `docs/ai-method.md` | Studio görünümünde **4 sağlayıcılı** (**Google Gemini**, **ChatGPT / OpenAI**, **Claude / Anthropic**, **OpenRouter**) ve çevrimdışı yedekli "Haftalık özet" kutusu. İstatistikleri (duygu ile uyku/GitHub/müzik/ekran arasındaki Pearson *r* ve deterministik permütasyon *p*-değeri, dairesel uyku ortası, yağışlı/kuru saat karşılaştırması) panel istemci tarafında hesaplar. API anahtarları URL'ye konmaz; yalnızca HTTP başlıklarıyla gönderilir. Model yanıtındaki her sayı olgularla karşılaştırılır ve **"n/n sayı veriyle doğrulandı"** (sayısal halüsinasyon denetimi) olarak işaretlenir. Ek olarak `macos-app/` içinde yerel **SwiftUI macOS masaüstü widget’ı ve ayrıntı uygulaması** bulunur. |
+| **Panel ops** | **1–15** | `plugin/src/TimeMapPanel.tsx`, `StudioView.tsx`, `WeatherIcons.tsx`, `GitHubCalendarView.tsx`, `ScheduleView.tsx` | Tek panel eklentisinde 5 görünüm modu (`studio`, `heatmap`, `github_calendar`, `schedule`, `overview`), özel panel ayarları (`viewMode`, `defaultMetric`, `accent`, `developer`), 3B izometrik hafta sahnesi, tıklanabilir 1–5 canlı ruh hali girişi, WMO kodlarından SVG hava durumu ikonlu ısı haritası, GitHub `Jan–Dec` yıllık yeşil katkı matrisi, görsel haftalık ders takvimi ve duyarlı (responsive) tasarım. |
+| **Datasource add** | **+5** | `datasource/` (`digital-time-mood-datasource`) | Sıfırdan yazılmış özel Grafana Data Source Plugin'i. `/mood/entries` REST ucunu okur; sorgu editöründe veri kümesi (`personal`/`synthetic`) ve toplulaştırma (tekil kayıt / günlük ortalama, boş gün = `null`) seçenekleri sunar; servis kapalıysa anlaşılır Türkçe hata verir; "Save & test" sağlık kontrolü yapar. |
+| **Datasource usage & Datasource ops** | **+1 / +5** | `database/init/10-schema.sql`, `grafana/dashboards/digital-time.json` | PostgreSQL üzerinde UTC saklama ve `Europe/Istanbul` dönüşümü, eksik veri (`NULL`) ile bilinen sıfır (`0`) ayrımı, saatlik/yıllık `FULL OUTER JOIN` sorguları ve en az yetkili veritabanı rolleri (`mood_writer`, `ingest_writer`). |
+| **WebSocket** | **+5** | `collector/mood_api.py` (`/mood/stream`), `plugin/src/useLiveMood.ts` | Standart kütüphane ile RFC 6455 WebSocket yayını. Grafana Studio panelinden girilen ruh hali kaydı sayfa yenilenmeden anında grafiğe düşer (`● canlı`). |
+| **Additional panel** | **+1 / panel** | `grafana/dashboards/digital-time.json` | Dashboard'da Studio özeti, Haftanın ritmi ısı haritası, GitHub yıllık katkı ısı haritası, Haftalık ders programı ve Ekran süresi uygulama/site dağılımı panelleri birlikte çalışır. |
+| **Good code & Test** | **+3 / +1** | `tests/`, `plugin/tests/`, `datasource/tests/`, `scripts/secret_scan.py` | Katı TypeScript tip kontrolü (`tsc --noEmit`), idempotent adaptörler, otomatik secret taraması ve Python + Node.js üzerinde 100'ün üzerinde birim testi (`make test`). |
+| **GitHub, Dokümantasyon & YouTube** | **+1 / +1 / +1** | `README.md`, `docs/` | Public GitHub deposu (`https://github.com/applejackdotcom/digital-time-grafana`), kapsamlı mimari/gizlilik dokümantasyonu ve 1–2 dakikalık YouTube demo videosu. |
 
 Yöntemin ayrıntısı: [`docs/ai-method.md`](docs/ai-method.md). Plugin'in ekranlarda adımızla çalıştığı görüntüler:
 
-![Duygu blokları ve 3B hafta, panelde "Developed by Deniz Karasakal & Tuna Taçkın"](docs/screenshots/studio-mood-3d-week.jpg)
+![Duygu blokları ve 3B hafta, panelde "Developed by Deniz Karasakal & Tunahan Taçkın"](docs/screenshots/studio-mood-3d-week.jpg)
 
 ![AI özeti: modelin uydurduğu 42 sayısı doğrulanmadı diye işaretleniyor; altta ısı haritası](docs/screenshots/ai-invented-number-flagged-and-heatmap.jpg)
 
 ![AI özeti: 6/6 sayı veriyle doğrulandı](docs/screenshots/ai-weekly-summary.jpg)
 
-Demo videosu: teslimde Moodle'a yüklenecek (YouTube bağlantısı eklenecek).
+Demo videosu: henüz kaydedilmedi. Teslimden önce 1–2 dakikalık ekran kaydı Moodle'a yüklenecek; YouTube bağlantısı istenirse buraya eklenecek.
 
 ## İlk kurulum
 
 Gerekenler: Docker Desktop, Node.js 22 veya üstü, npm 10 veya üstü. Docker daemon çalışır durumda olmalı.
 
 1. `.env.example` dosyasını `.env` olarak kopyala ve yerel parolaları doldur. Örneğin parola üretmek için `openssl rand -hex 24` kullanılabilir. `.env` Git’e eklenmez.
-2. Panel eklentisini oluştur: `cd plugin && npm install && npm run build`.
-3. Repository kökünde `docker compose up -d` çalıştır.
+2. Eklentileri oluştur: `make install-plugin && make build-plugin` (`plugin/` ve `datasource/` birlikte derlenir).
+3. Repository kökünde `docker compose up -d` çalıştır (`db`, `grafana`, `mood-api` ve `ingest-api` yerel `127.0.0.1` arayüzünde başlar).
 4. Grafana’yı `http://localhost:3000` adresinde aç. Giriş bilgileri `.env` içindeki `GRAFANA_ADMIN_USER` ve `GRAFANA_ADMIN_PASSWORD` değerleridir.
 5. Grafana’da **Dashboards → Browse → Personal analytics → Kişisel Dijital Zaman Analizi** yolunu aç. `Dataset` değişkeni `synthetic` olarak gelir. Varsayılan aralık son 7 İstanbul takvim günüdür; gerçek kişisel kaynakları `personal` veri kümesinde incele.
 
@@ -39,11 +44,21 @@ Uygulama `127.0.0.1` arayüzüne bağlanır; dış ağa dashboard olarak yayıml
 
 ### Mevcut veritabanını güncelleme
 
-Docker volume’undaki veritabanı daha önce oluşturulduysa `docker compose up` yeni init SQL’lerini tekrar çalıştırmaz. Bu değişikliklerden sonra bir defa `make migrate` çalıştır. Komut şemayı tekrar uygular ve sentetik demo satırlarını ekler; volume silmez. Dashboard eklentisi değiştiğinde `make build-plugin` ve ardından `docker compose restart grafana` çalıştır.
+Docker volume’undaki veritabanı daha önce oluşturulduysa `docker compose up` yeni init SQL’lerini tekrar çalıştırmaz. Bu değişikliklerden sonra bir defa `make migrate`, ardından `.env` içindeki ilgili parolalarla `make mood-writer MOOD_WRITER_PASSWORD=...` ve `make ingest-writer INGEST_WRITER_PASSWORD=...` çalıştır. Komutlar şemayı ve en az yetkili servis rollerini tekrar uygular; volume silmez. Eklentiler değiştiğinde `make build-plugin` ve ardından `docker compose restart grafana` çalıştır.
 
-## Haftalık ısı haritası
+## Haftalık ısı haritası ve görünümler
 
-İlk panel günleri satır, İstanbul yerel saatlerini sütun olarak gösterir. Ölçüt seçicisinde GitHub olayları, AI tokenları, uygulama ekran süresi, ders aralığı, Spotify parça sayısı, Spotify dinlenen süre ve Mac uyku aralığı bulunur. UTC saklanır; görünüm `Europe/Istanbul` saatine çevrilir. Boş hücre için o saat hakkında veri yoktur; yalnız bilinen kaynak kapsamındaki sıfır değer `0` görünür. Isı haritası verimlilik puanı üretmez.
+**Haftanın ritmi** paneli günleri satır, İstanbul yerel saatlerini sütun olarak gösterir. Ölçüt seçicisinde **GitHub** (yeşil yoğunluk), **Ekran** (uygulama kullanım süresi), **Ders** (ders aralığı), **Spotify** (birleşik dinleme süresi + parça adedi ve en çok çalan tür özeti), **Uyku** (Mac uyku aralığı) ve **Hava** (WMO hava kodlarından güneşli/parçalı bulutlu/yağmurlu/gece SVG ikonları ve `°C`) sekmeleri bulunur. UTC saklanır; görünüm `Europe/Istanbul` saatine çevrilir. Boş hücre için o saat hakkında veri yoktur; yalnız bilinen kaynak kapsamındaki sıfır değer `0` görünür. Alt bölümlerde **GitHub yıllık katkı ısı haritası** (`Jan–Dec` yeşil takvim matrisi) ve **Haftalık görsel ders takvimi** (`Pazartesi–Cuma`, `08:00–19:00` `Europe/Istanbul`) yer alır.
+
+## Yerel macOS Masaüstü Widget’ı (`DigitalTimeBar.app`)
+
+Grafana açmadan haftanın saatlik görünümünü masaüstünde izlemek için yerel bir **SwiftUI + WidgetKit (macOS 14+)** widget’ı (`macos-app/`) bulunur. Yatay `systemMedium` ve daha geniş `systemLarge` düzenlerinde Grafana’daki izometrik ritim şeritlerini kullanır; mood kaydedilmemişse 1–5 seçimini gösterir, başarılı kayıt sonrası son 7 İstanbul gününün saatlik ritmine geçer. **GitHub, Spotify, Ekran, Ders, Uyku** ve **Hava** kaynakları widget içinden seçilebilir; widget’a tıklamak ayrıntı penceresini açar. Servis erişilemezse yükleme iskeletinde kalmak yerine çevrimdışı durumu ve yenileme düğmesi görünür. Widget, `mood-api` üzerindeki `GET /app/summary` ve mevcut `POST /mood` uçlarını kullanır.
+
+```sh
+make run-macos-app
+```
+
+Komut Xcode projesinden imzalı `DigitalTimeBar.app` paketini geçici uygulama dizinine üretip açar. Masaüstüne eklemek için boş bir alana sağ tıkla → **Widget’ları Düzenle** → “Haftanın ritmi”ni ara → yatay **Orta (systemMedium)** seçeneğini masaüstüne sürükle. Xcode’dan çalıştırıyorsan önce `DigitalTimeBar` uygulama hedefini **Run** et, ardından aynı adımları uygula. Ritim görünümü 168 saat yuvasını gösterir; bilinmeyen veri boş kalır, bilinen sıfır ayrı işaretlenir. Servis kapalıysa widget içindeki **Yenile** düğmesini kullan. Xcode ve macOS 14 veya üstü gerekir.
 
 ## Veri ekleme
 
@@ -65,30 +80,33 @@ Varsayılan aralık 1 Eylül 2026’dan bugüne kadardır; `START_DATE` ve `END_
 make sync-github
 ```
 
-Adapter desteklenen event türlerini, repository adını ve GitHub event timestamp’ini alır; başlıkları, commit mesajlarını, issue/PR gövdelerini kaydetmez. Private repo etkinlikleri için [GitHub user events endpoint’ini](https://docs.github.com/en/rest/activity/events?apiVersion=2022-11-28) `example-user` hesabına ait bir token ile çağır ve fine-grained token’da Events kullanıcı iznini `read` ver. GitHub bu akışta yalnız son 30 günü ve en fazla 300 olayı sunuyor; Eylül 2026’dan başlatılan aralık bu nedenle `partial` olur ve eski tarihler boş etkinlik sayılmaz. Push timestamp’i push etkinliğinin zamanıdır; commit’in yazıldığı zamanla aynı olmak zorunda değildir. Token yok, dolayısıyla private etkinlik erişimi bu ortamda canlı denenmedi.
+Adapter hem saatlik etkinlikler için [GitHub user events endpoint’ini](https://docs.github.com/en/rest/activity/events?apiVersion=2022-11-28) hem de son 365 günün günlük toplam katkıları için GitHub GraphQL `contributionCalendar` sorgusunu çalıştırır; başlıkları, commit mesajlarını ve issue/PR gövdelerini kaydetmez. Saatlik Events API'ı yalnız son 30 günü ve en fazla 300 olayı sunduğundan haftalık saatlik ızgarada yalnızca bilinen saatlik olaylar görünür; yıllık `Jan–Dec` yeşil GitHub ısı haritası ise GraphQL takvim verisiyle tüm yılı eksiksiz doldurur.
 
 ### Spotify dinleme geçmişi ve türler
 
 İki yol vardır:
 
-1. **Günlük yakın geçmiş:** Spotify Developer Dashboard’da bir uygulama oluşturup Redirect URI olarak tam `http://127.0.0.1:8888/callback` adresini ekle. `.env` içindeki `SPOTIFY_CLIENT_ID` ve `SPOTIFY_REDIRECT_URI` değerlerini ayarla. Geliştirici modunda uygulama sahibinin aktif Premium hesabı gerekir. `make spotify-auth` çalıştırıp tarayıcıda salt okunur izni onayla. Akış Spotify’ın [Authorization Code + PKCE](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow) yöntemini kullanır; yalnız `user-read-recently-played` izni ister, Client Secret istemez ve refresh token’ı yerel `.env` dosyasına yazar. Ardından `make sync-spotify` ile ilk senkronizasyonu yap. [API bir istekte en fazla 50 parça](https://developer.spotify.com/documentation/web-api/reference/get-recently-played) döndürür; ilk bağlantıda yalnız bu yakın dönem alınır ve `partial` işaretlenir, daha sonra `make daily-refresh` cursor’dan devam eder. API parça zamanını verir fakat dinlenen süreyi vermez; süre uydurulmaz.
+1. **Günlük yakın geçmiş:** Spotify Developer Dashboard’da bir uygulama oluşturup Redirect URI olarak tam `http://127.0.0.1:8888/callback` adresini ekle. `.env` içindeki `SPOTIFY_CLIENT_ID` ve `SPOTIFY_REDIRECT_URI` değerlerini ayarla. `make spotify-auth` çalıştırıp tarayıcıda salt okunur izni onayla (`Authorization Code + PKCE`, yalnız `user-read-recently-played` izni, Client Secret gerekmez). Ardından `make sync-spotify` ile senkronizasyonu yap. [API bir istekte en fazla 50 parça](https://developer.spotify.com/documentation/web-api/reference/get-recently-played) döndürür ve parça katalog süresini (`track.duration_ms`) verir; gerçek dinlenen milisaniyeyi (`ms_played`) yalnızca Extended Streaming History ZIP dışa aktarımı içerir. Görünümler `COALESCE(listened_ms, track_duration_ms)` ile önce kesin dinleme süresini, yoksa parça katalog süresini kullanır ve MusicBrainz sanatçı eşleşmesinden **en çok çalan türleri** doğrudan Studio ve Spotify sekmesinde gösterir.
 2. **Geçmiş dinleme verisi:** Spotify hesap gizlilik sayfasından **Extended Streaming History** arşivini indir. ZIP’i repository dışında tut ve `make import-spotify-history SPOTIFY_HISTORY_ZIP="/tam/yol/Spotify-extended-history.zip"` çalıştır. Yalnız ses parçası geçmişindeki zaman, parça/sanatçı adı ve dinlenen milisaniye alınır. IP adresi, ülke, user-agent, platform, atlama nedeni ve diğer export alanları atılır. Süre, Spotify’ın stream timestamp’i üzerinden saatlik toplama yazılır; bunu saatlere bölüştürüp tahmini başlangıç/bitiş saati üretmeyiz. Varsayılan başlangıç `2025-01-01` İstanbul tarihidir; `START_DATE` ile değiştirebilirsin. Raw ZIP otomatik silinmez; kontrol ettikten sonra kendin silebilirsin.
 
 Her kaynak kendi sabit kayıt kimliğiyle tekrar çalıştırıldığında idempotenttir. API ile export aynı Spotify URI ve timestamp’i verirse birleşir, export’taki gerçek süre korunur; kaynakların timestamp’i farklıysa importer bunları tahminle birleştirmez. Spotify katalog API’sindeki tür alanları kullanılmaz; MusicBrainz’e yalnız sanatçı adı sorgulanır ve benzersiz tam ad eşleşmesi aranır. [MusicBrainz hız sınırına](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) uymak için istekler en fazla saniyede birdir. Topluluk etiketleri eksik veya belirsiz olabilir. Tür grafiğinde bir parça birden çok türe sayılabilir; bunlar birbirini dışlayan paylar değildir. Tür sorguları Spotify’daki dinleme zamanı ve parça adını MusicBrainz’e göndermez.
 
-### AI kullanım CSV’si
+### Resmî API adaptörleri
 
-İçe aktarılan CSV’de izinli alanlar `id,timestamp,date,model,input_tokens,output_tokens,total_tokens,cost,cost_currency,credits_used,credit_unit` şeklindedir. Her satır için sağlayıcı adı verilir:
+- **WakaTime / yerel Wakapi (`make sync-wakatime`):** `.env` içindeki `WAKATIME_API_KEY` (HTTP `Basic` başlığıyla, URL’de anahtar olmadan) üzerinden `Europe/Istanbul` takvim günleri için yalnızca editör adı ve kodlama aralıklarını (`source=wakatime`, `coding_seconds`) çeker; sonuç aralığı UTC sınırlarına kırpılır, dosya yolları ve dal adları atılır.
+- **ListenBrainz (`make sync-listenbrainz`):** `LISTENBRAINZ_USERNAME` (ve özel profiller için HTTP başlığında `LISTENBRAINZ_TOKEN`) ile Spotify’ın 50 parça sınırını aşan sayfalı dinleme geçmişini çeker; aynı Spotify parçası ve zaman damgası mevcut kayıtlarla idempotent birleşir.
+- **Google Calendar REST v3 (`make sync-google-calendar`):** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` ve `GOOGLE_REFRESH_TOKEN` ile zamanlı etkinlik aralıklarını çeker; konum, açıklama ve katılımcı listesini saklamaz.
 
-```sh
-docker compose --profile tools run --build --rm \
-  -v "/tam/yol/ai-usage.csv:/input/usage.csv:ro" \
-  collector import-ai-csv /input/usage.csv --provider "OpenRouter"
-```
+### Kendi yerel veri toplama API’ımız (`ingest-api`) ve API’ı olmayan kaynaklar
 
-Prompt ve yanıt sütunları varsa importer bunları yok sayar ve veritabanına yazmaz. Bütün token alanları eksikse `NULL` kalır; token, maliyet ve kredi birimleri birbirine eklenmez. OpenRouter için önce `.env` içine yönetim anahtarı koyup `make openrouter-meta` ile o hesapta gerçekten kullanılabilir metrikleri keşfet. Bu anahtarla sorgu/ingestion bu prototipte henüz bağlanmadı. Yönetim anahtarı normal API anahtarından farklı yetkiye sahip olabilir.
+Resmî bulut API’ı bulunmayan masaüstü ve tarayıcı kaynakları için `127.0.0.1:8092` adresinde yalnızca loopback arayüzünü dinleyen **`ingest-api`** (`collector/ingest_api.py`) servisi çalışır. Servis `Authorization: Bearer <LOCAL_INGEST_TOKEN>` başlığını sabit zamanda doğrular (URL sorgu parametresindeki anahtarları reddeder) ve yalnızca `activity_events` ile `source_status` tablolarına yazma yetkili `ingest_writer` rolünü kullanır:
 
-Manus, Gemini web, Antigravity, Cline ve Codex’in yerel kullanım verileri için formatı doğrulanmış bir export/yerel günlük entegrasyonu henüz yok. Bu MVP’de kişisel kullanım dosyası verilmeden bu kaynaklar `pending` kalır; `import-ai-csv` ortak, metadata-only fallback yoludur.
+1. **macOS Sistem Ayarları Ekran Süresi okuyucusu (`make sync-macos-screentime`):** macOS **System Settings → Privacy & Security → Full Disk Access** altında Terminal'e okuma izni verildiğinde, Apple'ın yerel `~/Library/Application Support/Knowledge/knowledgeC.db` veritabanını salt okunur (`mode=ro`) açarak `/app/usage` (uygulama süreleri) ve `/app/webUsage` (Safari web sitesi süreleri — yalnızca yalın alan adı, tam URL ve sayfa başlığı olmadan) kayıtlarını `ingest-api`'ye aktarır. Cihaz saatlik toplamında hem Safari hem içindeki web sitesi çift sayılmasın diye web kayıtları `screen_time_web` kaynağıyla ayrılır; "En çok kullanılanlar" listesinde ise tıpkı macOS Ekran Süresi ekranındaki gibi uygulamalar ve siteler birlikte sıralanır. (`knowledgeC.db` Apple'ın dahili şemasıdır; resmî genel API değildir.)
+2. **macOS aktif uygulama izleyicisi (`make watch-mac-screen`) ve ActivityWatch köprüsü (`make sync-activitywatch`):** Tam Disk Erişimi vermek istemeyen kullanıcılar için `lsappinfo` (ön plan uygulama adı) ve `ioreg` (`HIDIdleTime`) çıktılarını birleştirip aktif ekran aralıklarını `POST /v1/screen-time` ucuna gönderir veya yerel `ActivityWatch` (`127.0.0.1:5600`) verisini içe aktarır.
+3. **Tarayıcı odak mini-uzantısı (`extensions/browser-focus/`):** Chrome/Brave/Arc `chrome://extensions` ekranından ücretsiz "Paketlenmemiş öğe yükle" ile (Chrome Web Store geliştirici kaydı gerekmeden) eklenebilen opsiyonel odak uzantısı.
+4. **Yerel Git zaman damgası tarayıcısı (`scan-local-git`):** Seçilen yerel Git klasörlerinde commit mesajlarını hiç okumadan (`git log --format=%H%x09%aI`) yazar zaman damgalarını tarar (`local_git_commits`).
+
+AI token kullanımı toplanmaz veya dashboard’da gösterilmez. Studio’daki haftalık özet kutusu bağımsızdır; API anahtarı olmadan panelin hesapladığı olgularla çevrimdışı çalışır.
 
 ### Ekran süresi CSV’si
 
@@ -102,7 +120,7 @@ docker compose --profile tools run --build --rm \
 
 `start`/`end` yoksa veri gün toplamı olarak saklanır; belirli bir saat aralığına dağıtılmaz. Böyle satırlar uygulama bazlı toplam panelinde gösterilir, saatlik çizelgeye taşınmaz. Kategori örnekleri `social_media`, `education`, `development`, `communication`, `entertainment`, `productivity`, `utilities` ve `uncategorized`.
 
-macOS Screen Time için doğrulanmış resmî CSV export’u bulunmadığından macOS bağlantısı yapılmadı. Android `UsageStatsManager` tabanlı küçük yardımcı uygulama sonraki fazda. Elinde resmî export yoksa bu paneller boş kalır; sıfır süre veya verimsizlik çıkarımı yapılmaz.
+macOS Screen Time için Apple resmî bir CSV dışa aktarımı sunmaz; bu nedenle yukarıdaki `make sync-macos-screentime` komutu (Full Disk Access izniyle yerel `knowledgeC.db` üzerinden) veya `make watch-mac-screen` ön plan izleyicisi kullanılır. Hiçbir kaynak bağlanmadıysa paneller boş kalır; sıfır süre veya verimsizlik çıkarımı yapılmaz.
 
 ### Mac güç ve uyku kayıtları
 

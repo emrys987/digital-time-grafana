@@ -1,5 +1,4 @@
 import { copyFile, mkdir } from 'node:fs/promises';
-import commonjs from '@rollup/plugin-commonjs';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
 import esbuild from 'rollup-plugin-esbuild';
 
@@ -10,7 +9,6 @@ export default {
   external: ['@grafana/data', 'react'],
   plugins: [
     nodeResolve({ browser: true, extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs'] }),
-    commonjs(),
     esbuild({ include: /src\/.*\.tsx?$/, jsx: 'transform', jsxFactory: 'React.createElement' }),
     {
       name: 'copy-plugin-metadata',

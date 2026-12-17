@@ -4,9 +4,8 @@ Varsayılan zaman aralığı son 7 İstanbul takvim günü, timezone `Europe/Ist
 
 | Panel | Kaynak / ölçüm | Birim | Null ve yorum |
 |---|---|---|---|
-| Haftalık zaman ısı haritası (özel panel) | `hourly_activity`: GitHub event, AI token, aralığı bilinen ekran kullanımı, ders, Spotify parça/süre ve Mac uyku aralığı | Seçili metriğin kendi birimi | `—` veri yok/kapsam dışı, `0` bilinen kapsamda sıfırdır. API dinleme süresi bilinmez. Mac'in uyanık olması çalışma değildir. |
+| Haftalık zaman ısı haritası (özel panel) | `hourly_activity`: GitHub event, aralığı bilinen ekran kullanımı, ders, Spotify parça/süre ve Mac uyku aralığı | Seçili metriğin kendi birimi | `—` veri yok/kapsam dışı, `0` bilinen kapsamda sıfırdır. API dinleme süresi bilinmez. Mac'in uyanık olması çalışma değildir. |
 | GitHub etkinliği | Saatlik event type sayımı | event count | Sadece API’nin coverage aralığında boş saat zero olabilir. Push timestamp push zamanı olarak açıklanır. |
-| AI token ve maliyet | Günlük token ve USD cost provider’a göre | tokens, USD | SUM null ise token/cost bilinmiyor. |
 | Ekran süresi | App category ve app başına toplam | hours | Yüksek ekran süresi verimlilik anlamına gelmez; daily totals saat aralığına yayılmaz. |
 | Ders programı | ICS course label ve UTC interval | tarih/saat | Ders dışı zaman boş kabul edilmez. |
 | Saatlik hava | temperature, precipitation amount/probability, data kind | °C, mm, % | Historical reanalysis ile forecast farklı etiketlenir. Korelasyon nedensellik değildir. |

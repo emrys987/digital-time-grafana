@@ -132,3 +132,110 @@ def fetch_github_events(
         "fetched_at_utc": now.isoformat(),
         "detail": "; ".join(reasons) if reasons else None,
     }
+
+
+_CONTRIBUTION_QUERY = """
+query($login: String!, $from: DateTime!, $to: DateTime!) {
+  user(login: $login) {
+    contributionsCollection(from: $from, to: $to) {
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays {
+            date
+            contributionCount
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def fetch_github_contribution_calendar(
+    username: str,
+    token: str,
+    *,
+    now: datetime | None = None,
+    days: int = 365,
+    opener: Any = None,
+    sleep: Any = None,
+) -> dict[str, Any]:
+    """Fetch 365-day daily GitHub contribution counts via GraphQL (date + count only)."""
+    clean_user = username.strip()
+    if not clean_user or not token.strip():
+        raise ValueError("GitHub username and token are required")
+    end_dt = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0)
+    # GitHub GraphQL contributionsCollection allows at most a 1-year span per query.
+    bounded_days = max(7, min(int(days), 365))
+    start_dt = (end_dt - timedelta(days=bounded_days)).replace(hour=0, minute=0, second=0)
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token.strip()}",
+    }
+    optional: dict[str, Any] = {}
+    if opener is not None:
+        optional["opener"] = opener
+    if sleep is not None:
+        optional["sleep"] = sleep
+
+    payload = request_json(
+        "https://api.github.com/graphql",
+        method="POST",
+        headers=headers,
+        body={
+            "query": _CONTRIBUTION_QUERY,
+            "variables": {
+                "login": clean_user,
+                "from": start_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "to": end_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            },
+        },
+        timeout=20,
+        **optional,
+    )
+    if not isinstance(payload, dict) or payload.get("errors"):
+        raise RuntimeError("GitHub GraphQL contributionCalendar query returned an error")
+    calendar = (
+        (payload.get("data") or {})
+        .get("user", {})
+        .get("contributionsCollection", {})
+        .get("contributionCalendar")
+    )
+    if not isinstance(calendar, dict) or not isinstance(calendar.get("weeks"), list):
+        raise ValueError("GitHub GraphQL response is missing contributionCalendar weeks")
+
+    records: list[dict[str, Any]] = []
+    for week in calendar["weeks"]:
+        if not isinstance(week, dict):
+            continue
+        for day_item in week.get("contributionDays") or []:
+            if not isinstance(day_item, dict):
+                continue
+            day_str = day_item.get("date")
+            count = day_item.get("contributionCount")
+            if not isinstance(day_str, str) or isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                continue
+            # Store all days (including 0) as day-precision calendar rows so the 52-week heatmap has full coverage.
+            day_utc = datetime.fromisoformat(f"{day_str}T00:00:00+00:00")
+            records.append(
+                {
+                    "source": "github",
+                    "source_record_id": f"github:calendar:{clean_user.lower()}:{day_str}",
+                    "event_type": "daily_contribution",
+                    "occurred_at_utc": day_utc.isoformat(),
+                    "timestamp_precision": "day",
+                    "source_timezone": "UTC",
+                    "source_method": "api",
+                    "quantity": count,
+                    "unit": "contribution",
+                }
+            )
+    return {
+        "records": records,
+        "total_contributions": calendar.get("totalContributions", sum(r["quantity"] for r in records)),
+        "coverage_start_utc": start_dt.isoformat(),
+        "coverage_end_utc": end_dt.isoformat(),
+    }

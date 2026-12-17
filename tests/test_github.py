@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from collector.github import fetch_github_events, normalize_github_event
+from collector.github import fetch_github_contribution_calendar, fetch_github_events, normalize_github_event
 
 
 class FakeResponse:
@@ -154,6 +154,48 @@ class GitHubEventNormalizationTests(unittest.TestCase):
                 opener=lambda *args, **kwargs: calls.append(args),
             )
         self.assertEqual(calls, [])
+
+    def test_graphql_contribution_calendar_stores_day_precision_counts_without_repo_secrets(self):
+        captured = {}
+
+        def opener(request, timeout):
+            captured["url"] = request.full_url
+            captured["headers"] = dict(request.header_items())
+            return FakeResponse(
+                {
+                    "data": {
+                        "user": {
+                            "contributionsCollection": {
+                                "contributionCalendar": {
+                                    "totalContributions": 7,
+                                    "weeks": [
+                                        {
+                                            "contributionDays": [
+                                                {"date": "2026-11-28", "contributionCount": 5},
+                                                {"date": "2026-11-29", "contributionCount": 2},
+                                            ]
+                                        }
+                                    ],
+                                }
+                            }
+                        }
+                    }
+                }
+            )
+
+        result = fetch_github_contribution_calendar(
+            "example-user",
+            "ghp_synthetic",
+            now=datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc),
+            opener=opener,
+            sleep=lambda _: None,
+        )
+        self.assertEqual(captured["url"], "https://api.github.com/graphql")
+        self.assertEqual(result["total_contributions"], 7)
+        self.assertEqual(len(result["records"]), 2)
+        self.assertEqual(result["records"][0]["timestamp_precision"], "day")
+        self.assertEqual(result["records"][0]["event_type"], "daily_contribution")
+        self.assertEqual(result["records"][0]["quantity"], 5)
 
 
 if __name__ == "__main__":

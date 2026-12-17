@@ -6,15 +6,14 @@
 |---|---|---|
 | `dataset_kind` | enum `personal` / `synthetic` | Kişisel kayıtları demo fixture’larından ayırır |
 | `source`, `source_record_id` | text | Idempotent kaynak kimliği; birlikte primary key |
-| `event_type` | text | commit push, PR, issue, review, class, AI use, app use, weather hour |
+| `event_type` | text | commit push, PR, issue, review, class, app use, weather hour |
 | `occurred_at_utc` | `timestamptz` | Saklama ve SQL hesaplamasında UTC zaman |
 | `timestamp_precision` | enum | `day`, `hour`, `minute`, `second`, `interval`; kesinlik kaybolmaz |
 | `source_timezone` | text | Kaynak saat dilimi; ders ve yerel exportlarda Europe/Istanbul olabilir |
 | `start_utc`, `end_utc` | `timestamptz?` | Aralık biliniyorsa; günlük toplamda `NULL` |
 | `duration_seconds` | bigint? | Kaynağın verdiği süre; bilinmiyorsa `NULL` |
-| `repository`, `course_label`, `provider`, `model`, `application_name`, `app_category` | text? | Kaynakla ilgili onaylı etiketler |
-| `input_tokens`, `output_tokens`, `total_tokens` | bigint? | Eksik token sayısı `NULL`; iki yönden biri bilinmiyorsa toplam türetilmez |
-| `cost_amount`, `cost_currency`, `credits_used`, `credit_unit` | numeric/text? | Birimler ayrı tutulur; maliyet krediye veya tokene eklenmez |
+| `repository`, `course_label`, `provider`, `model`, `application_name`, `app_category` | text? | Kaynakla ilgili onaylı etiketler; provider/model legacy veriler için tutulur |
+| token ve maliyet alanları | bigint/numeric/text? | Eski kayıtlarla uyumluluk için şemada kalır; yeni AI kullanımı alınmaz veya gösterilmez |
 | hava alanları | numeric/int? | Sıcaklık, precipitation probability/amount, weather code, location, historical/forecast |
 | `source_method` | text? | `api`, `export`, `manual`, `local_log` |
 | `metadata` | jsonb | MVP normalizer boş obje yazar; raw prompt/yanıt depolanmaz |
@@ -32,7 +31,7 @@ Kaynak başına dataset ve `coverage_key` ile son deneme, son başarı, coverage
 
 ## `hourly_activity` view
 
-UTC saat bucket’ında büyük birleştirmeleri SQL’de yapar. Kaynak event’i varsa ölçüm değerleri korunur. Event yokken yalnızca bir `source_status` coverage aralığı saati kapsıyorsa 0 üretilir; değilse `NULL`. AI token toplaması bilinmeyen token miktarını sıfıra dönüştürmez. `spotify_play_count` parça zamanı saatine, `spotify_listened_seconds` yalnız bilinen export sürelerine göre gruplanır; `mac_sleep_seconds` açık uyku aralıklarını saate böler.
+UTC saat bucket’ında büyük birleştirmeleri SQL’de yapar. Kaynak event’i varsa ölçüm değerleri korunur. Event yokken yalnızca bir `source_status` coverage aralığı saati kapsıyorsa 0 üretilir; değilse `NULL`. Eski AI kullanım kayıtları view tarafından göz ardı edilir. `spotify_play_count` parça zamanı saatine, `spotify_listened_seconds` yalnız bilinen export sürelerine göre gruplanır; `mac_sleep_seconds` açık uyku aralıklarını saate böler.
 
 ## Kullanıcıya gösterim
 

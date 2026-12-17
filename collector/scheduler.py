@@ -11,8 +11,14 @@ def configured_sources(environ: Mapping[str, str]) -> dict[str, bool]:
             and environ.get("WEATHER_LATITUDE")
             and environ.get("WEATHER_LONGITUDE")
         ),
-        "openrouter": bool(environ.get("OPENROUTER_MANAGEMENT_KEY")),
         "spotify": bool(environ.get("SPOTIFY_CLIENT_ID") and environ.get("SPOTIFY_REFRESH_TOKEN")),
+        "wakatime": bool(environ.get("WAKATIME_API_KEY")),
+        "listenbrainz": bool(environ.get("LISTENBRAINZ_USERNAME")),
+        "google_calendar": bool(
+            environ.get("GOOGLE_CLIENT_ID")
+            and environ.get("GOOGLE_CLIENT_SECRET")
+            and environ.get("GOOGLE_REFRESH_TOKEN")
+        ),
     }
 
 

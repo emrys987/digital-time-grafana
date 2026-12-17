@@ -27,7 +27,6 @@ const TZ = 'Europe/Istanbul';
 const FIELDS = [
   'github_events',
   'github_commits',
-  'ai_tokens',
   'screen_seconds',
   'class_seconds',
   'spotify_play_count',
@@ -158,7 +157,8 @@ export const StudioView: React.FC<{
   from: Date;
   to: Date;
   mood?: { entries: MoodEntry[]; apiUrl: string; datasetKind: string } | null;
-}> = ({ fields, timeField, developer, width, height, from, to, mood }) => {
+  topGenres?: string[];
+}> = ({ fields, timeField, developer, width, height, from, to, mood, topGenres = [] }) => {
   const rows = React.useMemo(() => toRows(fields, timeField), [fields, timeField]);
   const live = useLiveMood(mood?.apiUrl ?? null, mood?.datasetKind ?? 'personal');
   const moodEntries = React.useMemo(() => mergeMood(mood?.entries ?? [], live.entries), [mood, live.entries]);
@@ -175,13 +175,11 @@ export const StudioView: React.FC<{
   const sleep = sleepMidpoint(rows, TZ);
   const github = sumMetric(rows, 'github_events');
   const commits = sumMetric(rows, 'github_commits');
-  const tokens = sumMetric(rows, 'ai_tokens');
   const music = sumMetric(rows, 'spotify_listened_seconds');
   const plays = sumMetric(rows, 'spotify_play_count');
   const codeHour = busiestHour(rows, 'github_events', TZ);
 
   const weekSet = new Set(weekDays);
-  // AI usage follows coding hours closely, so it would hide the GitHub capsules; its total has its own tile.
   const weekSessions = sessions(rows, TZ, ['sleep', 'class', 'screen', 'music', 'code']).filter((session) => weekSet.has(session.day));
   const callouts = pickCallouts(weekSessions, 4);
   const presentKinds = [...new Set(weekSessions.map((session) => session.kind))] as SessionKind[];
@@ -294,28 +292,28 @@ export const StudioView: React.FC<{
         </section>
 
         <section className="dtp-tile" style={{ background: `linear-gradient(180deg, ${PALETTE.shiraUme} 0%, ${PALETTE.plum} 60%, ${PALETTE.dusk} 150%)` }}>
-          <Label color="#3B2B40">Spotify · dinlenen</Label>
-          {music === null ? (
+          <Label color="#3B2B40">Spotify · müzik & tür</Label>
+          {music === null && (plays === null || plays === 0) ? (
             <Missing color="#3B2B40" />
           ) : (
             <>
-              <div className="dtp-big" style={{ ...big(64), color: '#2E2233' }}>
-                {nf(1).format(music / 3600)}
-                <span style={{ fontSize: 22, letterSpacing: 0, marginLeft: 4 }}>sa</span>
+              {music !== null && music > 0 ? (
+                <div className="dtp-big" style={{ ...big(60), color: '#2E2233' }}>
+                  {music >= 3600 ? nf(1).format(music / 3600) : nf(0).format(music / 60)}
+                  <span style={{ fontSize: 22, letterSpacing: 0, marginLeft: 4 }}>{music >= 3600 ? 'sa' : 'dk'}</span>
+                </div>
+              ) : (
+                <div className="dtp-big" style={{ ...big(60), color: '#2E2233' }}>
+                  {compact.format(plays ?? 0)}
+                  <span style={{ fontSize: 20, letterSpacing: 0, marginLeft: 5 }}>parça</span>
+                </div>
+              )}
+              <div className="dtp-note" style={{ color: '#2E2233' }}>
+                {music !== null && music > 0 && plays !== null ? `${compact.format(plays)} parça` : ''}
+                {topGenres.length > 0
+                  ? `${music !== null && music > 0 && plays !== null ? ' · ' : ''}En çok: ${topGenres.slice(0, 2).join(', ')}`
+                  : ''}
               </div>
-              <div className="dtp-note" style={{ color: '#3B2B40' }}>{plays !== null ? `${compact.format(plays)} parça` : 'parça sayısı bilinmiyor'}</div>
-            </>
-          )}
-        </section>
-
-        <section className="dtp-tile" style={{ background: `linear-gradient(180deg, #F4F4F2, ${PALETTE.minato})` }}>
-          <Label>AI token · aralık</Label>
-          {tokens === null ? (
-            <Missing />
-          ) : (
-            <>
-              <div className="dtp-big" style={big(64)}>{compact.format(tokens)}</div>
-              <div className="dtp-note" style={{ color: '#2F3D40' }}>yalnız sayılar; prompt saklanmaz</div>
             </>
           )}
         </section>

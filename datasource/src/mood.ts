@@ -75,3 +75,21 @@ export function describeFailure(url: string, status: number | null, body?: unkno
   if (status === 503) return 'Duygu servisi açık ama veritabanına bağlanamadı (503). "make status" ile db servisine bak.';
   return `Duygu servisi hata döndü (${status}${typeof detail === 'string' ? `: ${detail}` : ''}).`;
 }
+
+/** Save & Test checks service health and reads only the synthetic dataset. */
+export async function testMoodDatasource(
+  url: string,
+  getJson: (requestUrl: string) => Promise<unknown>,
+): Promise<{ status: 'success' | 'error'; message: string }> {
+  try {
+    const root = baseUrl(url);
+    await getJson(`${root}/health`);
+    const body = (await getJson(entriesUrl(root, 7, 'synthetic'))) as { entries?: unknown[] };
+    return {
+      status: 'success',
+      message: `Duygu servisi çalışıyor · son 7 günde ${body.entries?.length ?? 0} sentetik kayıt.`,
+    };
+  } catch (error) {
+    return { status: 'error', message: error instanceof Error ? error.message : String(error) };
+  }
+}

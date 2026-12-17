@@ -19,6 +19,7 @@ import threading
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 import uuid
+from zoneinfo import ZoneInfo
 
 
 MOOD_LABELS = {5: "Süper", 4: "İyi", 3: "İdare", 2: "Kötü", 1: "Berbat"}
@@ -27,10 +28,12 @@ MAX_BODY_BYTES = 1024
 
 Inserter = Callable[[dict[str, Any]], None]
 Reader = Callable[[int, str], list[dict[str, Any]]]
+Summarizer = Callable[[int, str], dict[str, Any]]
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_WS_CLIENTS = 16
 MAX_DAYS = 90
+ISTANBUL = ZoneInfo("Europe/Istanbul")
 
 
 def websocket_accept(key: str) -> str:
@@ -159,6 +162,288 @@ def read_mood_entries(days: int, dataset_kind: str) -> list[dict[str, Any]]:
     ]
 
 
+def rhythm_slots(
+    rows: list[tuple[Any, ...]],
+    now_utc: datetime,
+) -> list[dict[str, Any]]:
+    """Return exactly 7 x 24 Istanbul-local slots, retaining unknown values as null."""
+    if now_utc.tzinfo is None:
+        raise ValueError("now_utc must be timezone-aware")
+    now_utc = now_utc.astimezone(timezone.utc)
+    today = now_utc.astimezone(ISTANBUL).date()
+    first_day = today - timedelta(days=6)
+
+    by_bucket: dict[datetime, tuple[Any, ...]] = {}
+    for row in rows:
+        if not row:
+            continue
+        bucket = row[0]
+        if bucket.tzinfo is None:
+            bucket = bucket.replace(tzinfo=timezone.utc)
+        by_bucket[bucket.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)] = row[1:]
+
+    result: list[dict[str, Any]] = []
+    for day_offset in range(7):
+        local_day = first_day + timedelta(days=day_offset)
+        for hour in range(24):
+            local_bucket = datetime(
+                local_day.year, local_day.month, local_day.day, hour, tzinfo=ISTANBUL
+            )
+            bucket_utc = local_bucket.astimezone(timezone.utc)
+            values = by_bucket.get(bucket_utc.replace(minute=0, second=0, microsecond=0))
+            value = values or (None,) * 8
+            github, spotify_plays, spotify_seconds, screen, course, sleep, temp, weather = value[:8]
+            result.append(
+                {
+                    "bucket_utc": bucket_utc.isoformat(),
+                    "local_date": local_day.isoformat(),
+                    "local_hour": hour,
+                    "github_events": int(github) if github is not None else None,
+                    "spotify_play_count": int(spotify_plays) if spotify_plays is not None else None,
+                    "spotify_listened_seconds": float(spotify_seconds) if spotify_seconds is not None else None,
+                    "screen_seconds": float(screen) if screen is not None else None,
+                    "class_seconds": float(course) if course is not None else None,
+                    "mac_sleep_seconds": float(sleep) if sleep is not None else None,
+                    "temperature_c": float(temp) if temp is not None else None,
+                    "weather_code": int(weather) if weather is not None else None,
+                }
+            )
+    return result
+
+
+def read_app_summary(days: int, dataset_kind: str) -> dict[str, Any]:
+    """Build a compact read-only dashboard snapshot for the native macOS app and widget."""
+    from collector.storage import connect
+
+    now_utc = datetime.now(timezone.utc)
+    since = now_utc - timedelta(days=days)
+    music_since = now_utc - timedelta(days=max(days, 30))
+    local_today = now_utc.astimezone(ISTANBUL).date()
+    local_first_day = local_today - timedelta(days=6)
+    rhythm_start_utc = datetime(
+        local_first_day.year, local_first_day.month, local_first_day.day, tzinfo=ISTANBUL
+    ).astimezone(timezone.utc)
+    local_after_today = local_today + timedelta(days=1)
+    rhythm_end_utc = datetime(
+        local_after_today.year, local_after_today.month, local_after_today.day, tzinfo=ISTANBUL
+    ).astimezone(timezone.utc)
+
+    with connect() as connection:
+        weather_row = connection.execute(
+            """
+            SELECT temperature_c, precipitation_mm, weather_code, location_label
+            FROM activity_events
+            WHERE dataset_kind = %s AND source = 'weather'
+              AND occurred_at_utc BETWEEN now() - interval '24 hours' AND now() + interval '6 hours'
+            ORDER BY abs(extract(epoch FROM (occurred_at_utc - now()))) ASC
+            LIMIT 1
+            """,
+            (dataset_kind,),
+        ).fetchone()
+
+        daily_screen_rows = connection.execute(
+            """
+            SELECT to_char(bucket_utc AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD') AS local_day,
+                   COALESCE(sum(screen_seconds), 0)::bigint AS seconds
+            FROM hourly_activity
+            WHERE dataset_kind = %s AND bucket_utc >= %s AND screen_seconds IS NOT NULL
+            GROUP BY 1 ORDER BY 1
+            """,
+            (dataset_kind, since),
+        ).fetchall()
+
+        top_screen_rows = connection.execute(
+            """
+            SELECT application_name,
+                   COALESCE(app_category, 'uncategorized') AS category,
+                   CASE WHEN source = 'screen_time_web' THEN 'website' ELSE 'app' END AS kind,
+                   COALESCE(sum(duration_seconds), 0)::bigint AS seconds
+            FROM activity_events
+            WHERE dataset_kind = %s
+              AND source IN ('screen_time', 'screen_time_web')
+              AND occurred_at_utc >= %s
+              AND application_name IS NOT NULL
+              AND duration_seconds IS NOT NULL
+            GROUP BY 1, 2, 3
+            ORDER BY seconds DESC
+            LIMIT 6
+            """,
+            (dataset_kind, since),
+        ).fetchall()
+
+        spotify_totals = connection.execute(
+            """
+            SELECT count(*)::integer,
+                   COALESCE(sum(COALESCE(listened_ms, track_duration_ms)), 0)::bigint
+            FROM music_plays
+            WHERE dataset_kind = %s AND played_at_utc >= %s
+            """,
+            (dataset_kind, music_since),
+        ).fetchone()
+
+        genre_rows = connection.execute(
+            """
+            SELECT g.genre_name, count(DISTINCT p.source_record_id)::integer AS plays
+            FROM music_plays p
+            JOIN music_artist_genres g
+              ON g.dataset_kind = p.dataset_kind AND g.artist_key = p.artist_key
+            WHERE p.dataset_kind = %s AND p.played_at_utc >= %s
+            GROUP BY 1
+            ORDER BY plays DESC, g.genre_name ASC
+            LIMIT 4
+            """,
+            (dataset_kind, music_since),
+        ).fetchall()
+
+        recent_tracks = connection.execute(
+            """
+            SELECT track_name, artist_name, played_at_utc
+            FROM music_plays
+            WHERE dataset_kind = %s
+            ORDER BY played_at_utc DESC
+            LIMIT 3
+            """,
+            (dataset_kind,),
+        ).fetchall()
+
+        github_rows = connection.execute(
+            """
+            WITH cal AS (
+                SELECT to_char(occurred_at_utc AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                       max(quantity)::integer AS cnt
+                FROM activity_events
+                WHERE dataset_kind = %s AND source = 'github' AND event_type = 'daily_contribution'
+                  AND occurred_at_utc >= now() - interval '365 days'
+                GROUP BY 1
+            ), ev AS (
+                SELECT to_char(occurred_at_utc AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD') AS day,
+                       count(*)::integer AS cnt
+                FROM activity_events
+                WHERE dataset_kind = %s AND source = 'github' AND event_type <> 'daily_contribution'
+                  AND occurred_at_utc >= now() - interval '365 days'
+                GROUP BY 1
+            )
+            SELECT COALESCE(cal.day, ev.day) AS day,
+                   GREATEST(COALESCE(cal.cnt, 0), COALESCE(ev.cnt, 0))::integer AS cnt
+            FROM cal FULL OUTER JOIN ev ON cal.day = ev.day
+            ORDER BY 1
+            """,
+            (dataset_kind, dataset_kind),
+        ).fetchall()
+
+        schedule_rows = connection.execute(
+            """
+            SELECT course_label, start_utc, end_utc
+            FROM activity_events
+            WHERE dataset_kind = %s
+              AND source IN ('calendar_ics', 'google_calendar')
+              AND start_utc IS NOT NULL AND end_utc IS NOT NULL
+              AND end_utc >= now() - interval '6 hours'
+              AND start_utc <= now() + interval '7 days'
+            ORDER BY start_utc ASC
+            LIMIT 6
+            """,
+            (dataset_kind,),
+        ).fetchall()
+
+        mood_rows = connection.execute(
+            """
+            SELECT entry_id, logged_at_utc, score
+            FROM mood_entries
+            WHERE dataset_kind = %s AND logged_at_utc >= %s
+            ORDER BY logged_at_utc DESC
+            """,
+            (dataset_kind, since),
+        ).fetchall()
+
+        rhythm_rows = connection.execute(
+            """
+            SELECT bucket_utc, github_events, spotify_play_count, spotify_listened_seconds,
+                   screen_seconds, class_seconds, mac_sleep_seconds, temperature_c, weather_code
+            FROM hourly_activity
+            WHERE dataset_kind = %s AND bucket_utc >= %s AND bucket_utc < %s
+            ORDER BY bucket_utc
+            """,
+            (dataset_kind, rhythm_start_utc, rhythm_end_utc),
+        ).fetchall()
+
+    total_screen_sec = sum(int(sec) for _, sec in daily_screen_rows)
+    avg_screen_sec = int(total_screen_sec / len(daily_screen_rows)) if daily_screen_rows else 0
+    gh_map = {str(day): int(cnt) for day, cnt in github_rows}
+    year_total = sum(gh_map.values())
+    recent_grid = []
+    today_utc = now_utc.date()
+    for offset in range(111, -1, -1):
+        d_iso = (today_utc - timedelta(days=offset)).isoformat()
+        recent_grid.append({"date": d_iso, "count": gh_map.get(d_iso, 0)})
+
+    return {
+        "dataset_kind": dataset_kind,
+        "days": days,
+        "generated_at_utc": now_utc.isoformat(),
+        "weather_now": (
+            {
+                "temperature_c": float(weather_row[0]) if weather_row[0] is not None else None,
+                "precipitation_mm": float(weather_row[1]) if weather_row[1] is not None else 0.0,
+                "weather_code": int(weather_row[2]) if weather_row[2] is not None else None,
+                "location_label": str(weather_row[3] or "İstanbul"),
+            }
+            if weather_row
+            else None
+        ),
+        "screen_time": {
+            "total_seconds": total_screen_sec,
+            "daily_average_seconds": avg_screen_sec,
+            "daily_bars": [{"date": str(day), "seconds": int(sec)} for day, sec in daily_screen_rows],
+            "top_items": [
+                {"name": str(name), "category": str(cat), "kind": str(kind), "seconds": int(sec)}
+                for name, cat, kind, sec in top_screen_rows
+            ],
+        },
+        "spotify": {
+            "play_count": int(spotify_totals[0]) if spotify_totals else 0,
+            "total_seconds": int(round((int(spotify_totals[1]) if spotify_totals else 0) / 1000.0)),
+            "top_genres": [str(g) for g, _ in genre_rows],
+            "recent_tracks": [
+                {
+                    "track_name": str(t_name),
+                    "artist_name": str(a_name),
+                    "played_at_utc": played_at.astimezone(timezone.utc).isoformat(),
+                }
+                for t_name, a_name, played_at in recent_tracks
+            ],
+        },
+        "github": {
+            "total_year_contributions": year_total,
+            "recent_days": recent_grid,
+        },
+        "schedule": {
+            "upcoming": [
+                {
+                    "course_label": str(label or "Ders"),
+                    "start_utc": st.astimezone(timezone.utc).isoformat(),
+                    "end_utc": en.astimezone(timezone.utc).isoformat(),
+                }
+                for label, st, en in schedule_rows
+            ]
+        },
+        "mood": {
+            "entries": [
+                {
+                    "entry_id": str(eid),
+                    "logged_at_utc": ts.astimezone(timezone.utc).isoformat(),
+                    "score": int(sc),
+                }
+                for eid, ts, sc in mood_rows
+            ]
+        },
+        "rhythm": {
+            "timezone": "Europe/Istanbul",
+            "slots": rhythm_slots(rhythm_rows, now_utc),
+        },
+    }
+
+
 def entries_query(query: str) -> tuple[int, str]:
     """Parse ?days=&dataset_kind= for the data source; raises ValueError on bad input."""
     params = parse_qs(query)
@@ -176,6 +461,7 @@ def make_handler(
     insert: Inserter,
     read: Reader | None = None,
     broadcaster: Broadcaster | None = None,
+    summarize: Summarizer | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     hub = broadcaster or Broadcaster()
 
@@ -205,7 +491,7 @@ def make_handler(
 
         def do_OPTIONS(self) -> None:  # noqa: N802 - stdlib naming
             origin = self._origin()
-            if urlsplit(self.path).path not in {"/mood", "/mood/entries"} or origin is None:
+            if urlsplit(self.path).path not in {"/mood", "/mood/entries", "/app/summary"} or origin is None:
                 self._send(403, {"error": "origin not allowed"}, None)
                 return
             self.send_response(204)
@@ -225,8 +511,31 @@ def make_handler(
                 self._stream()
             elif url.path == "/mood/entries":
                 self._entries(url.query)
+            elif url.path == "/app/summary":
+                self._summary(url.query)
             else:
                 self._send(404, {"error": "not found"}, self._origin())
+
+        def _summary(self, query: str) -> None:
+            raw_origin = (self.headers.get("Origin") or "").strip()
+            origin = self._origin()
+            if raw_origin and origin is None:
+                self._send(403, {"error": "origin not allowed"}, None)
+                return
+            if summarize is None:
+                self._send(404, {"error": "not found"}, origin)
+                return
+            try:
+                days, kind = entries_query(query)
+            except ValueError as exc:
+                self._send(400, {"error": str(exc)}, origin)
+                return
+            try:
+                payload = summarize(days, kind)
+            except Exception:  # noqa: BLE001
+                self._send(503, {"error": "database unavailable"}, origin)
+                return
+            self._send(200, payload, origin)
 
         def _entries(self, query: str) -> None:
             origin = self._origin()
@@ -317,9 +626,15 @@ def make_handler(
     return MoodHandler
 
 
-def serve(host: str, port: int, insert: Inserter = insert_mood_entry, read: Reader = read_mood_entries) -> None:
+def serve(
+    host: str,
+    port: int,
+    insert: Inserter = insert_mood_entry,
+    read: Reader = read_mood_entries,
+    summarize: Summarizer = read_app_summary,
+) -> None:
     origins = allowed_origins(os.environ.get("MOOD_ALLOWED_ORIGINS"))
-    server = ThreadingHTTPServer((host, port), make_handler(origins, insert, read))
+    server = ThreadingHTTPServer((host, port), make_handler(origins, insert, read, summarize=summarize))
     server.daemon_threads = True
     print(json.dumps({"service": "mood", "host": host, "port": port, "origins": sorted(origins)}), flush=True)
     try:

@@ -50,6 +50,12 @@ def normalize_recently_played_item(item: dict[str, Any]) -> dict[str, Any] | Non
         track_id = "spotify:track:" + track["id"]
     identity = f"{track_id or track_name}\0{_iso_utc(played_at)}"
     record_id = "spotify-play:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    raw_duration = track.get("duration_ms")
+    track_duration_ms = (
+        int(raw_duration)
+        if not isinstance(raw_duration, bool) and isinstance(raw_duration, int) and raw_duration > 0
+        else None
+    )
     return {
         "source_record_id": record_id,
         "played_at_utc": _iso_utc(played_at),
@@ -63,6 +69,7 @@ def normalize_recently_played_item(item: dict[str, Any]) -> dict[str, Any] | Non
         "artist_id": artist.get("id") if isinstance(artist.get("id"), str) else None,
         "artist_name": artist_name.strip(),
         "listened_ms": None,
+        "track_duration_ms": track_duration_ms,
     }
 
 

@@ -20,15 +20,6 @@ ACTIVITY_COLUMNS = (
     "source_method",
     "repository",
     "course_label",
-    "provider",
-    "model",
-    "input_tokens",
-    "output_tokens",
-    "total_tokens",
-    "cost_amount",
-    "cost_currency",
-    "credits_used",
-    "credit_unit",
     "application_name",
     "app_category",
     "operating_system",
@@ -60,6 +51,7 @@ MUSIC_PLAY_COLUMNS = (
     "artist_id",
     "artist_name",
     "listened_ms",
+    "track_duration_ms",
     "start_utc",
     "end_utc",
 )
@@ -124,6 +116,11 @@ def music_play_values(record: dict[str, Any], dataset_kind: str = "personal") ->
         if isinstance(listened_ms, bool) or int(listened_ms) != float(listened_ms) or int(listened_ms) < 0:
             raise ValueError("listened_ms must be a non-negative integer or null")
         listened_ms = int(listened_ms)
+    track_duration_ms = record.get("track_duration_ms")
+    if track_duration_ms is not None:
+        if isinstance(track_duration_ms, bool) or int(track_duration_ms) != float(track_duration_ms) or int(track_duration_ms) < 0:
+            raise ValueError("track_duration_ms must be a non-negative integer or null")
+        track_duration_ms = int(track_duration_ms)
     played_at = _aware_utc(record.get("played_at_utc"), "played_at_utc")
     start = _aware_utc(record.get("start_utc"), "start_utc", optional=True)
     end = _aware_utc(record.get("end_utc"), "end_utc", optional=True)
@@ -143,6 +140,7 @@ def music_play_values(record: dict[str, Any], dataset_kind: str = "personal") ->
         "artist_id": record.get("artist_id") or None,
         "artist_name": str(record["artist_name"]),
         "listened_ms": listened_ms,
+        "track_duration_ms": track_duration_ms,
         "start_utc": start,
         "end_utc": end,
     }
@@ -265,6 +263,7 @@ def upsert_music_plays(
             artist_id = COALESCE(EXCLUDED.artist_id, music_plays.artist_id),
             artist_name = EXCLUDED.artist_name,
             listened_ms = COALESCE(EXCLUDED.listened_ms, music_plays.listened_ms),
+            track_duration_ms = COALESCE(EXCLUDED.track_duration_ms, music_plays.track_duration_ms),
             start_utc = COALESCE(EXCLUDED.start_utc, music_plays.start_utc),
             end_utc = COALESCE(EXCLUDED.end_utc, music_plays.end_utc),
             collected_at_utc = now()

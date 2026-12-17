@@ -7,7 +7,7 @@
   "info": {
     "keywords": ["datasource", "mood", "personal analytics"],
     "description": "Reads 1-5 mood entries from the local mood service; unknown days stay empty, never zero.",
-    "author": { "name": "Deniz Karasakal & Tuna Taçkın" },
+    "author": { "name": "Deniz Karasakal & Tunahan Taçkın" },
     "logos": { "small": "img/logo.svg", "large": "img/logo.svg" },
     "links": [],
     "screenshots": [],
